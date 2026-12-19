@@ -1,4 +1,5 @@
 """Inspeção estática de árvores locais e candidatas. Não executa o conteúdo."""
+import hashlib
 import os
 import posixpath
 from pathlib import Path
@@ -151,6 +152,9 @@ _CREDENTIAL = re.compile(
     rb"(?=[a-z0-9_.+/@!-]{0,64}[0-9])[a-z0-9_.+/@!-]{12,})", re.I)
 
 
+# Apenas a aplicação hospedeira pode reconhecer um arquivo integral revisado.
+# Nenhum parâmetro do CLI, manifesto ou conteúdo importado concede esta revisão.
+REVIEWED_BEARER_FILES: frozenset[tuple[str, str, str]] = frozenset()
 _BEARER = re.compile(rb"\bbearer[ \t]+[a-z0-9._+%-]{24,}", re.I)
 _CONFIG_SECRET = re.compile(
     rb"""\b(?:password|secret|token|api[_-]?key)['"]?\s*[:=]\s*['"]?(?!example|your[_-]|placeholder|change[_-]?me)[a-z0-9_.+/@!-]{8,}""", re.I)
@@ -192,7 +196,8 @@ def scan(name: str, files: dict[str, bytes]) -> list[dict]:
         patterns = [("private-key", _PRIVATE), ("literal-credential", _CREDENTIAL)]
         if base.endswith((".json", ".ini", ".conf", ".toml", ".yaml", ".yml", ".properties")):
             patterns.append(("config-secret", _CONFIG_SECRET))
-        patterns.append(("private-bearer", _BEARER))
+        if not REVIEWED_BEARER_FILES or (name, path, hashlib.sha256(data).hexdigest()) not in REVIEWED_BEARER_FILES:
+            patterns.append(("private-bearer", _BEARER))
         for rule, pattern in patterns:
             if match := pattern.search(data):
                 add(rule, "CRITICAL", path, data.count(b"\n", 0, match.start()) + 1, "valor oculto",

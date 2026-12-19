@@ -139,3 +139,21 @@ crontab -e
             rows = audit.scan("x", {"SKILL.md": b"", "app.toml": data})
             self.assertTrue(any(r["severity"] == "CRITICAL" for r in rows))
             self.assertNotIn(data.decode(), json.dumps(rows))
+
+    def test_review_is_bound_to_exact_file(self):
+        from hashlib import sha256
+        from unittest.mock import patch
+        data = b"Authorization: Bearer " + b"a" * 40
+
+        def levels(name="demo", path="client.js", content=data):
+            rows = audit.scan(name, {"SKILL.md": b"", path: content})
+            return {r["severity"] for r in rows}
+
+        self.assertIn("CRITICAL", levels())
+        approved = frozenset({("demo", "client.js", sha256(data).hexdigest())})
+        with patch.object(audit, "REVIEWED_BEARER_FILES", approved):
+            self.assertIn("HIGH", levels())
+            self.assertNotIn("CRITICAL", levels())
+            self.assertIn("CRITICAL", levels(name="other"))
+            self.assertIn("CRITICAL", levels(path="other.js"))
+            self.assertIn("CRITICAL", levels(content=data + b"!"))
