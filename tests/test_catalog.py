@@ -66,3 +66,46 @@ class Catalog(unittest.TestCase):
         self.assertEqual((self.home / ".agents/skills/basic").resolve(), self.a / "skills/basic")
         self.assertEqual(self.cli(self.a, "plan")["links"][0]["acao"], "manter")
         self.assertEqual(snapshot(self.b), other)
+
+    def test_init(self):
+        import tomllib
+        dest = self.base / "nova área"
+        plan = self.cli(dest, "prepare", "init")
+        self.assertFalse(dest.exists())
+        self.cli(dest, "init", code=1)
+        self.cli(dest, "apply", "init", "--expect-plan", "wrong", code=1)
+        self.cli(self.base / "other", "apply", "init", "--expect-plan", plan["plano"], code=1)
+        self.assertFalse(dest.exists())
+        self.cli(dest, "apply", "init", "--expect-plan", plan["plano"])
+        self.assertEqual(list(dest.iterdir()), [dest / "skills.toml"])
+        config = tomllib.loads((dest / "skills.toml").read_text())
+        self.assertEqual(set(config), {"profiles"})
+        self.assertEqual(set(config["profiles"]), {"desktop", "vps-headless"})
+        self.assertEqual(self.cli(dest, "list"), {})
+        self.assertEqual(self.cli(dest, "plan", "--profile", "vps-headless")["links"], [])
+        self.cli(dest, "apply", "init", "--expect-plan", plan["plano"], code=1)
+        self.assertFalse(self.home.exists())
+        self.apply(dest, "new", "primeira")
+        self.apply(dest, "sync")
+        self.assertEqual([r["acao"] for r in self.cli(dest, "plan")["links"]], ["manter"] * 2)
+
+    def test_destinations(self):
+        dest = self.base / "dest"
+        dest.mkdir()
+        plan = self.cli(dest, "prepare", "init")
+        (dest / "occupied").touch()
+        self.cli(dest, "apply", "init", "--expect-plan", plan["plano"], code=1)
+        for path in (dest, self.a, self.home, self.home / ".skillctl/data",
+                     self.home / ".agents/skills/new", self.app / "nested"):
+            self.cli(path, "prepare", "init", code=1)
+        alias = self.base / "link"
+        if sys.platform == "win32":
+            import _winapi
+            _winapi.CreateJunction(str(self.b), str(alias))
+        else:
+            alias.symlink_to(self.b)
+        self.cli(alias / "nested", "prepare", "init", code=1)
+        empty = self.base / "empty"
+        empty.mkdir()
+        self.apply(empty, "init")
+        self.assertTrue((empty / "skills.toml").exists())

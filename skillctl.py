@@ -170,7 +170,7 @@ def reserved(config):
 
 
 def manifest():
-    check(info(MANIFEST), "Catálogo ausente. Use --catalog PASTA antes do comando.")
+    check(info(MANIFEST), "Catálogo ausente. Use --catalog PASTA prepare init.")
     regular(MANIFEST)
     try:
         config = tomllib.loads(MANIFEST.read_text(encoding="utf-8-sig"))
@@ -652,8 +652,27 @@ def run(args, home, state, apply):
     return result, int(failed)
 
 
-MUTATIONS = ("sync", "unlink", "new", "disable", "enable", "retire", "recover", "review", "release")
+MUTATIONS = ("init", "sync", "unlink", "new", "disable", "enable", "retire", "recover", "review", "release")
 CONTENT_COMMANDS = ("import", "upgrade", "normalize", "audit", "outdated")
+
+
+def initialize(home, expected):
+    check(not BASE.is_relative_to(PROGRAM) and not PROGRAM.is_relative_to(BASE),
+          "Separe instalação e catálogo")
+    validate_home(Path.home())
+    check(not directory(BASE) or not any(BASE.iterdir()), "Use uma pasta nova ou vazia")
+    text = ('[profiles.desktop]\nroots = ["agents", "claude"]\ngui = true\n\n'
+            '[profiles.vps-headless]\nroots = ["agents", "claude"]\ngui = false\n')
+    plan = dict(command="init", checkout=str(BASE), home=str(home), manifesto=text, aplicado=False)
+    plan["plano"] = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+    if expected is not None:
+        check(expected == plan["plano"], "Plano mudou. Revise uma nova prévia.")
+        directory(BASE, create=True)
+        check(not any(BASE.iterdir()), "Destino ocupado")
+        with MANIFEST.open("xb") as file:
+            file.write(text.encode())
+        plan["aplicado"] = True
+    return plan
 
 
 def validate_home(home):
@@ -762,14 +781,17 @@ def dispatch(argv):
         home = a.home.absolute()
         check(".." not in home.parts and home != home.parent, "HOME inválido")
         validate_home(home)
-        if a.command != "recover":
-            check(info(MANIFEST), "Catálogo ausente. Use --catalog PASTA antes do comando.")
+        if a.command not in ("init", "recover"):
+            check(info(MANIFEST), "Catálogo ausente. Use --catalog PASTA prepare init.")
         state = home / ".skillctl" / "inventory.json"
         code = 0
         check(a.pi_agent or (a.pi_add is None and a.pi_remove is None and not a.pi_adopt),
               "Informe --pi-agent")
         check(a.pi_agent is None or a.pi_agent, "Agente ausente")
-        if a.pi_agent:
+        if a.command == "init":
+            check(not a.pi_agent, "init não altera perfis Pi")
+            result = initialize(home, a.expect_plan)
+        elif a.pi_agent:
             from lifecycle.pi_profiles import run as pi_run
             if a.command == "sync" and not a.dry_run:
                 directory(state.parent, True)
