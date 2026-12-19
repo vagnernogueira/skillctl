@@ -1,4 +1,7 @@
 """Inspeção estática de árvores locais e candidatas. Não executa o conteúdo."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+import tomllib
 import hashlib
 import os
 import posixpath
@@ -152,9 +155,34 @@ _CREDENTIAL = re.compile(
     rb"(?=[a-z0-9_.+/@!-]{0,64}[0-9])[a-z0-9_.+/@!-]{12,})", re.I)
 
 
-# Apenas a aplicação hospedeira pode reconhecer um arquivo integral revisado.
-# Nenhum parâmetro do CLI, manifesto ou conteúdo importado concede esta revisão.
-REVIEWED_BEARER_FILES: frozenset[tuple[str, str, str]] = frozenset()
+_REVIEWS = ContextVar("bearer_reviews", default=frozenset())
+
+
+@contextmanager
+def local_reviews():
+    """Somente a política privada do HOME real. Nunca carregar do checkout ou --home."""
+    import skillctl as ctl
+    from .source import canonical
+
+    policy = Path.home() / ".skillctl" / "bearer-reviews.toml"
+    ctl.directory(policy.parent)
+    ctl.regular(policy)
+    doc = tomllib.loads(policy.read_text(encoding="utf-8-sig"))
+    ctl.check(doc.keys() == {"review"} and isinstance(doc["review"], list), "Política inválida")
+    rules = set()
+    for row in doc["review"]:
+        ctl.check(isinstance(row, dict) and row.keys() == {"name", "origin", "source", "file", "sha256"}
+                  and all(isinstance(v, str) and v for v in row.values()) and ctl.name_ok(row["name"])
+                  and re.fullmatch("[a-f0-9]{64}", row["sha256"]), "Revisão inválida")
+        validate_paths({row["file"]: b""})
+        rules.add((row["name"], canonical(row["origin"]), row["source"], row["file"], row["sha256"]))
+    token = _REVIEWS.set(frozenset(rules))
+    try:
+        yield
+    finally:
+        _REVIEWS.reset(token)
+
+
 _BEARER = re.compile(rb"\bbearer[ \t]+[a-z0-9._+%-]{24,}", re.I)
 _CONFIG_SECRET = re.compile(
     rb"""\b(?:password|secret|token|api[_-]?key)['"]?\s*[:=]\s*['"]?(?!example|your[_-]|placeholder|change[_-]?me)[a-z0-9_.+/@!-]{8,}""", re.I)
@@ -169,7 +197,7 @@ def _decode(data):
     return None
 
 
-def scan(name: str, files: dict[str, bytes]) -> list[dict]:
+def scan(name: str, files: dict[str, bytes], *, origin=None, source=None) -> list[dict]:
     rows = []
 
     def add(rule, severity, file, line, evidence, explanation, recommendation):
@@ -196,7 +224,7 @@ def scan(name: str, files: dict[str, bytes]) -> list[dict]:
         patterns = [("private-key", _PRIVATE), ("literal-credential", _CREDENTIAL)]
         if base.endswith((".json", ".ini", ".conf", ".toml", ".yaml", ".yml", ".properties")):
             patterns.append(("config-secret", _CONFIG_SECRET))
-        if not REVIEWED_BEARER_FILES or (name, path, hashlib.sha256(data).hexdigest()) not in REVIEWED_BEARER_FILES:
+        if not _REVIEWS.get() or (name, origin, source, path, hashlib.sha256(data).hexdigest()) not in _REVIEWS.get():
             patterns.append(("private-bearer", _BEARER))
         for rule, pattern in patterns:
             if match := pattern.search(data):

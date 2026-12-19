@@ -68,11 +68,15 @@ def requirements(spec):
     return {k: spec[k] for k in ("os", "gui", "requires", "python") if k in spec}
 
 
+def scan_skill(name, files, spec, record):
+    return audit.scan(name, files, origin=spec.get("origin"), source=record["path"] if record else None)
+
+
 def preview(files, old, report, spec, record, preserve):
     name = report["name"]
     row = dict(revision=spec.get("revision"), normalization=report, inferred={} if preserve else audit.infer(files),
                requirements=requirements(spec), changes=delta(old, files),
-               findings=[] if preserve else audit.scan(name, files), files=hashes(files))
+               findings=[] if preserve else scan_skill(name, files, spec, record), files=hashes(files))
     if preserve:
         row.update(status="excluded", original=True)
     if not preserve:
@@ -252,7 +256,7 @@ class Plan:
                 if dirty or "erro" in self.items[name] or record["normalizer"] != 0:
                     self.issue(name, "integrity", "Conteúdo divergente ou restauração pendente")
                 return
-            row["findings"] = audit.scan(name, files)
+            row["findings"] = scan_skill(name, files, spec, record)
             row["inferred"] = audit.infer(files)
             row["evidence"] = audit.evidence(files)
             row["normalization"] = normalize(files.get("SKILL.md", b""), name)[1]

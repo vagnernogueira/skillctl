@@ -145,15 +145,24 @@ crontab -e
         from unittest.mock import patch
         data = b"Authorization: Bearer " + b"a" * 40
 
-        def levels(name="demo", path="client.js", content=data):
-            rows = audit.scan(name, {"SKILL.md": b"", path: content})
+        def levels(name="demo", path="client.js", content=data, origin="https://github.com/org/demo.git", source="."):
+            rows = audit.scan(name, {"SKILL.md": b"", path: content}, origin=origin, source=source)
             return {r["severity"] for r in rows}
 
         self.assertIn("CRITICAL", levels())
-        approved = frozenset({("demo", "client.js", sha256(data).hexdigest())})
-        with patch.object(audit, "REVIEWED_BEARER_FILES", approved):
-            self.assertIn("HIGH", levels())
-            self.assertNotIn("CRITICAL", levels())
-            self.assertIn("CRITICAL", levels(name="other"))
-            self.assertIn("CRITICAL", levels(path="other.js"))
-            self.assertIn("CRITICAL", levels(content=data + b"!"))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp).resolve()):
+            policy = Path.home() / ".skillctl/bearer-reviews.toml"
+            policy.parent.mkdir()
+            with self.assertRaises(OSError):
+                with audit.local_reviews():
+                    self.fail()
+            policy.write_text('[[review]]\nname="demo"\norigin="org/demo"\nsource="."\n'
+                              f'file="client.js"\nsha256="{sha256(data).hexdigest()}"')
+            self.assertIn("CRITICAL", levels())
+            with audit.local_reviews():
+                self.assertIn("HIGH", levels())
+                self.assertNotIn("CRITICAL", levels())
+                for other in [dict(name="other"), dict(path="other.js"), dict(content=data + b"!"),
+                              dict(origin="https://github.com/other/demo.git"), dict(source="other")]:
+                    self.assertIn("CRITICAL", levels(**other))
+            self.assertIn("CRITICAL", levels())

@@ -713,13 +713,21 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--catalog", metavar="PASTA")
     source.add_argument("--from-skill", metavar="PASTA")
+    parser.add_argument("--use-local-reviews", action="store_true")
     options, tail = parser.parse_known_args(argv)
     try:
         check(options.catalog != "" and options.from_skill != "", "Informe a pasta do catálogo")
-        check(not any(x.split("=")[0] in ("--catalog", "--from-skill") for x in argv[1:]),
-              "Escolha uma única origem antes do comando")
+        selectors = [i for i, x in enumerate(argv) if x.split("=")[0] in ("--catalog", "--from-skill")]
+        check(len(selectors) <= 1 and argv[len(argv)-len(tail):] == tail,
+              "Escolha uma única origem e opções globais antes do comando")
         path = from_skill(options.from_skill) if options.from_skill else options.catalog
         with use_catalog(BASE if path is None else path):
+            if options.use_local_reviews:
+                if sys.flags.isolated and str(PROGRAM) not in sys.path:
+                    sys.path.insert(0, str(PROGRAM))
+                from lifecycle.audit import local_reviews
+                with local_reviews():
+                    return dispatch(tail)
             return dispatch(tail)
     except (OSError, ValueError, RuntimeError) as error:
         print(json.dumps({"erro": str(error)}))
@@ -752,7 +760,7 @@ def dispatch(argv):
         print(json.dumps(result, indent=None if compact else 2))
         return code
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
-        prog="skillctl [--catalog PASTA | --from-skill PASTA]",
+        prog="skillctl [--catalog PASTA | --from-skill PASTA] [--use-local-reviews]",
         epilog="Prévia: prepare OPERAÇÃO [argumentos]. Aplicar: apply OPERAÇÃO [argumentos] --expect-plan HASH")
     parser.add_argument("command", choices=[*"context list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
                         help="Use COMANDO --help para os fluxos de conteúdo")

@@ -384,3 +384,26 @@ class Library(unittest.TestCase):
         self.assertTrue(plan["blocked"])
         self.cli(*cmd, "--expect-plan", plan["plano"], code=1)
         self.assertFalse(self.skill.exists())
+
+    def test_local_bearer_review_during_upgrade(self):
+        from hashlib import sha256
+        data = b"Authorization: Bearer " + b"b" * 40
+        (self.remote / "scripts").mkdir()
+        script = self.remote / "scripts/client.txt"
+        script.write_bytes(data)
+        self.commit()
+        policy = self.home / ".skillctl/bearer-reviews.toml"
+        policy.parent.mkdir(parents=True)
+        policy.write_text('[[review]]\nname="demo"\norigin="org/demo"\nsource="."\n'
+                          f'file="scripts/client.txt"\nsha256="{sha256(data).hexdigest()}"')
+        args = ("import", "org/demo", "--accept-high", "test")
+        self.assertTrue(self.cli(*args)["blocked"])
+        with patch.object(Path, "home", return_value=self.home):
+            self.apply("--use-local-reviews", *args)
+            self.cli("audit", "demo", code=1)
+            self.cli("--use-local-reviews", "audit", "demo")
+            options = ("--use-local-reviews", "upgrade", "demo", "--accept-high", "test")
+            self.assertFalse(self.cli(*options)["blocked"])
+            script.write_bytes(data + b"!")
+            self.commit()
+            self.assertTrue(self.cli(*options)["blocked"])
