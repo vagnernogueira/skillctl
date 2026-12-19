@@ -369,6 +369,8 @@ class Plan:
 
 def execute(args):
     check(".." not in args.home.parts, "HOME inválido")
+    ctl.validate_home(args.home.absolute())
+    check(ctl.info(ctl.MANIFEST), "Catálogo ausente. Confira --catalog PASTA")
     apply = getattr(args, "expect_plan", None) is not None
     with ctl.checkout_lock() if apply else nullcontext():
         check(not ctl.info(ctl.BASE / ".skillctl-transaction"), "Recuperação pendente. Consulte o README")

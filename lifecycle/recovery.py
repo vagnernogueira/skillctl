@@ -66,7 +66,7 @@ def recover(expected):
                     moves.append((old, path, before, entry["tree"]))
         except (KeyError, TypeError) as error:
             raise ValueError("Diário inválido") from error
-        plan = dict(pendente=True, diario=digest(raw), aplicado=False,
+        plan = dict(checkout=str(ctl.BASE), pendente=True, diario=digest(raw), aplicado=False,
                     movimentos=[[str(a), str(b)] for a, b, _, _ in moves])
         plan["plano"] = digest(json.dumps(plan, sort_keys=True).encode())
         if expected:

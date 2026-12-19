@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 
+if __name__ == "__main__" and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 import skillctl as ctl
 
 
@@ -185,13 +187,19 @@ def probe(names, profile, present=None, absent=None, verbose=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--catalog", type=Path, default=ctl.BASE)
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--present")
     target.add_argument("--absent")
     parser.add_argument("--client", choices=ctl.CLIENTS, action="append")
     parser.add_argument("--profile", default="desktop" if ctl.WIN else "vps-headless")
     args = parser.parse_args()
-    results = probe(args.client or ctl.CLIENTS, args.profile, args.present, args.absent, True)
+    try:
+        with ctl.use_catalog(args.catalog):
+            results = probe(args.client or ctl.CLIENTS, args.profile, args.present, args.absent, True)
+    except (OSError, ValueError) as error:
+        print(json.dumps({"erro": str(error)}))
+        return 1
     for name, report in results.items():
         print(json.dumps(dict(cliente=name, **report)))
     return int(not all(r["ok"] for r in results.values()))

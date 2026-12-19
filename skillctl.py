@@ -13,7 +13,8 @@ import sys
 import tempfile
 import tomllib
 
-BASE = Path(__file__).resolve().parent
+PROGRAM = Path(__file__).resolve().parent
+BASE = PROGRAM
 SOURCE = BASE / "skills"
 MANIFEST = BASE / "skills.toml"
 WIN = os.name == "nt"
@@ -84,8 +85,8 @@ def metadata(p, external=False, name_only=False, original=False):
         header = f.read(65536).splitlines()
     check(header and header[0] == "---" and "---" in header[1:], f"Cabeçalho inválido: {p}")
     if original:
-        if sys.flags.isolated and str(BASE) not in sys.path:
-            sys.path.insert(0, str(BASE))
+        if sys.flags.isolated and str(PROGRAM) not in sys.path:
+            sys.path.insert(0, str(PROGRAM))
         try:
             from lifecycle.frontmatter import read_header
         except ImportError:
@@ -95,8 +96,8 @@ def metadata(p, external=False, name_only=False, original=False):
             description, report, _, _ = read_header(p.read_bytes())
             return {"name": report["name"], "description": description}
     if not external and not name_only and len(header[1:header.index("---", 1)]) > 2:
-        if sys.flags.isolated and str(BASE) not in sys.path:
-            sys.path.insert(0, str(BASE))
+        if sys.flags.isolated and str(PROGRAM) not in sys.path:
+            sys.path.insert(0, str(PROGRAM))
         try:
             from lifecycle.frontmatter import normalize
         except ImportError:
@@ -169,6 +170,7 @@ def reserved(config):
 
 
 def manifest():
+    check(info(MANIFEST), "Catálogo ausente. Use --catalog PASTA antes do comando.")
     regular(MANIFEST)
     try:
         config = tomllib.loads(MANIFEST.read_text(encoding="utf-8-sig"))
@@ -621,7 +623,7 @@ def run(args, home, state, apply):
                     path = Path(item["origem"])
                     content[name] = file_hashes(path)
             content[".catalog"] = hashlib.sha256(MANIFEST.read_bytes()).hexdigest()
-        payload = json.dumps([operation, result, records, content], sort_keys=True).encode()
+        payload = json.dumps([operation, str(BASE), result, records, content], sort_keys=True).encode()
         result["plano"] = hashlib.sha256(payload).hexdigest()
         if args.expect_plan is not None and args.expect_plan != result["plano"]:
             result["erro"] = "Plano mudou. Revise uma nova prévia."
@@ -654,10 +656,48 @@ MUTATIONS = ("sync", "unlink", "new", "disable", "enable", "retire", "recover", 
 CONTENT_COMMANDS = ("import", "upgrade", "normalize", "audit", "outdated")
 
 
+def validate_home(home):
+    check(not home.is_relative_to(BASE) and
+          not any(BASE.is_relative_to(home / p) for p in (*ROOTS.values(), *EXTERNAL, ".skillctl")),
+          "Separe o checkout das pastas de publicação e estado")
+
+
+@contextmanager
+def use_catalog(path):
+    """Uma invocação do CLI por vez, inclusive para os módulos que importam skillctl."""
+    global BASE, SOURCE, MANIFEST
+    previous = BASE, SOURCE, MANIFEST
+    root = Path(os.path.abspath(path))
+    directory(root)
+    try:
+        BASE, SOURCE, MANIFEST = root, root / "skills", root / "skills.toml"
+        yield
+    finally:
+        BASE, SOURCE, MANIFEST = previous
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if sys.flags.isolated and str(BASE) not in sys.path:
-        sys.path.insert(0, str(BASE))
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--catalog", metavar="PASTA")
+    prefix = 0
+    if argv and argv[0] == "--catalog":
+        prefix = 2
+    elif argv and argv[0].startswith("--catalog="):
+        prefix = 1
+    path = parser.parse_args(argv[:prefix]).catalog
+    try:
+        check(path != "", "Informe a pasta do catálogo")
+        with use_catalog(BASE if path is None else path):
+            return dispatch(argv[prefix:])
+    except (OSError, ValueError) as error:
+        print(json.dumps({"erro": str(error)}))
+        return 1
+
+
+def dispatch(argv):
+    if sys.flags.isolated and str(PROGRAM) not in sys.path:
+        sys.path.insert(0, str(PROGRAM))
     if argv and argv[0] in ("prepare", "apply"):
         if len(argv) < 2 or argv[1] not in (*MUTATIONS, "import", "upgrade", "normalize"):
             print(json.dumps({"erro": "Indique a operação a preparar ou aplicar"}))
@@ -681,6 +721,7 @@ def main(argv=None):
         print(json.dumps(result, indent=None if compact else 2))
         return code
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
+        prog="skillctl [--catalog PASTA]",
         epilog="Prévia: prepare OPERAÇÃO [argumentos]. Aplicar: apply OPERAÇÃO [argumentos] --expect-plan HASH")
     parser.add_argument("command", choices=[*"list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
                         help="Use COMANDO --help para os fluxos de conteúdo")
@@ -720,9 +761,9 @@ def main(argv=None):
         check(".." not in a.home.parts, "Travessia em HOME")
         home = a.home.absolute()
         check(".." not in home.parts and home != home.parent, "HOME inválido")
-        check(not home.is_relative_to(BASE) and
-              not any(BASE.is_relative_to(home / p) for p in (*ROOTS.values(), ".skillctl")),
-              "Separe o checkout das pastas de publicação e estado")
+        validate_home(home)
+        if a.command != "recover":
+            check(info(MANIFEST), "Catálogo ausente. Use --catalog PASTA antes do comando.")
         state = home / ".skillctl" / "inventory.json"
         code = 0
         check(a.pi_agent or (a.pi_add is None and a.pi_remove is None and not a.pi_adopt),
@@ -779,4 +820,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.modules["skillctl"] = sys.modules[__name__]
     sys.exit(main())

@@ -1,2 +1,2 @@
-& python -B (Join-Path $PSScriptRoot 'skillctl.py') @args
+& python -I -B (Join-Path $PSScriptRoot 'skillctl.py') @args
 exit $LASTEXITCODE

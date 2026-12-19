@@ -22,8 +22,6 @@ class Library(unittest.TestCase):
         self.manifest = self.repo / "skills.toml"
         self.manifest.write_text('[profiles.desktop]\nroots=["agents","claude"]\ngui=true\n'
                                  '[profiles.vps-headless]\nroots=["agents"]\ngui=false\n')
-        self.enterContext(patch.multiple(skillctl, BASE=self.repo, SOURCE=self.skill.parent,
-                                         MANIFEST=self.manifest))
         self.remote = base / "origem"
         self.remote.mkdir()
         self.git("init", "-q", "-b", "main")
@@ -45,7 +43,7 @@ class Library(unittest.TestCase):
     def cli(self, *args, code=0):
         out = io.StringIO()
         with redirect_stdout(out):
-            rc = skillctl.main([*args, "--home", str(self.home), "--json"])
+            rc = skillctl.main(["--catalog", str(self.repo), *args, "--home", str(self.home), "--json"])
         self.assertEqual(rc, code, (args, out.getvalue()[:1200]))
         return json.loads(out.getvalue())
 
@@ -82,7 +80,8 @@ class Library(unittest.TestCase):
         work = self.repo / ".skillctl-transaction"
         work.mkdir()
         original = self.manifest.read_bytes()
-        journal(work, {self.manifest: (original, b"updated")})
+        with skillctl.use_catalog(self.repo):
+            journal(work, {self.manifest: (original, b"updated")})
         self.manifest.rename(work / "old-0")
         self.manifest.write_bytes(b"updated")
         plan = self.cli("recover", "--dry-run")

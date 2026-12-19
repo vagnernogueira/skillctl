@@ -174,7 +174,7 @@ def run(args, home):
     result = dict(home=str(home), perfis=plans, aplicado=False)
     names = {name for plan in plans.values() for name in plan["skills"]}
     content = {n: ctl.file_hashes(Path(items[n]["origem"])) for n in names}
-    fingerprint = [plans, str(home), edit, content, hashlib.sha256(ctl.MANIFEST.read_bytes()).hexdigest()]
+    fingerprint = [str(ctl.BASE), plans, str(home), edit, content, hashlib.sha256(ctl.MANIFEST.read_bytes()).hexdigest()]
     result["plano"] = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
     if args.command == "sync" and not args.dry_run:
         check(args.expect_plan == result["plano"], "Plano mudou. Revise uma nova prévia.")
