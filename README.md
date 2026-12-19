@@ -4,42 +4,64 @@ Gerencie seu próprio catálogo de [Agent Skills](https://agentskills.io/) no Wi
 
 ## Instalar
 
-Use CPython 3.11 ou superior. Baixe os [fontes da Release](https://github.com/vagnernogueira/skillctl/releases) ou clone a tag. No Windows, habilite a criação de links simbólicos de diretório, por exemplo pelo Modo de Desenvolvedor.
+Requer Git e CPython 3.11+ com venv e pip. No Windows habilite a criação de links simbólicos de diretório, por exemplo pelo Modo de Desenvolvedor. Obtenha a tag publicada em [GitHub Releases](https://github.com/vagnernogueira/skillctl/releases), em uma pasta separada do catálogo.
 
 ```sh
-git clone --branch v1.0.0 --depth 1 https://github.com/vagnernogueira/skillctl.git
+git clone --branch v1.1.0 https://github.com/vagnernogueira/skillctl.git
 cd skillctl
+git rev-parse HEAD
 ```
 
-No Linux, prepare o ambiente virtual com `python3 -m venv .venv` e `. .venv/bin/activate`. No PowerShell, use `python -m venv .venv` e `.\.venv\Scripts\Activate.ps1`. Depois execute `python -m pip install -r requirements.txt`. PyYAML atende os comandos de conteúdo e cabeçalhos avançados. A publicação básica de skills com cabeçalhos simples funciona offline com a biblioteca padrão. Importar do GitHub exige Git com suporte a fetch filtrado.
+Compare a revisão com a Release antes de executar os scripts. Substitua `SHA_COMPLETO` pelo commit publicado. No PowerShell execute `.\install.ps1 --tag v1.1.0 --commit SHA_COMPLETO`. No Bash use `bash install.sh --tag v1.1.0 --commit SHA_COMPLETO`. Ambos verificam a tag local, exportam o commit, instalam PyYAML num ambiente virtual por versão e testam o lançador antes de ativá-lo. A instalação exige o clone com metadados Git. Para usar o ZIP diretamente, crie um ambiente virtual, instale `python -m pip install -r requirements.txt` e substitua `skillctl` nos exemplos por `python -I -B skillctl.py`.
+
+Por padrão, a distribuição fica em `~/.local/share/skillctl/TAG`. Inclua `~/.local/bin` no PATH ou use o caminho completo de `skillctl` (Windows, `skillctl.cmd`). Com `--prefix PASTA`, o diretório de comandos passa a ser `PASTA/bin`. O clone pode ser removido depois da instalação. A publicação local funciona offline. Para importações, o Git precisa de suporte a fetch filtrado.
 
 ## Criar a primeira skill
 
-Execute da pasta do programa. Escolha uma pasta irmã nova ou vazia para o catálogo. Passe `--catalog` antes do comando. Sem essa opção o CLI espera um manifesto junto ao programa. Para cada alteração, leia a prévia e substitua o marcador pelo valor de `plano` dessa operação.
+Escolha uma pasta nova ou vazia para o catálogo. Passe `--catalog` antes do comando. Sem essa opção o CLI espera um manifesto junto ao programa. Para cada alteração, leia a prévia e substitua o marcador pelo valor de `plano` dessa operação.
 
 ```sh
-python -I -B skillctl.py --catalog ../meu-catalogo prepare init
-python -I -B skillctl.py --catalog ../meu-catalogo apply init --expect-plan HASH_INIT
-python -I -B skillctl.py --catalog ../meu-catalogo list
-python -I -B skillctl.py --catalog ../meu-catalogo prepare new primeira
-python -I -B skillctl.py --catalog ../meu-catalogo apply new primeira --expect-plan HASH_NEW
+skillctl --catalog ../meu-catalogo prepare init
+skillctl --catalog ../meu-catalogo apply init --expect-plan HASH_INIT
+skillctl --catalog ../meu-catalogo list
+skillctl --catalog ../meu-catalogo prepare new primeira
+skillctl --catalog ../meu-catalogo apply new primeira --expect-plan HASH_NEW
 ```
 
 Edite `../meu-catalogo/skills/primeira/SKILL.md`. Mantenha o nome igual ao da pasta. Escreva a descrição de quando usar a skill e as instruções abaixo do cabeçalho. Confira os requisitos em `skills.toml`. O perfil `desktop` permite GUI. Em um servidor, acrescente `--profile vps-headless` a cada comando de operação para filtrar skills gráficas.
 
 ```sh
-python -I -B skillctl.py --catalog ../meu-catalogo audit primeira
-python -I -B skillctl.py --catalog ../meu-catalogo prepare sync
-python -I -B skillctl.py --catalog ../meu-catalogo apply sync --expect-plan HASH_SYNC
-python -I -B skillctl.py --catalog ../meu-catalogo doctor
-python -I -B skillctl.py --catalog ../meu-catalogo verify --client codex
+skillctl --catalog ../meu-catalogo audit primeira
+skillctl --catalog ../meu-catalogo prepare sync
+skillctl --catalog ../meu-catalogo apply sync --expect-plan HASH_SYNC
+skillctl --catalog ../meu-catalogo doctor
+skillctl --catalog ../meu-catalogo verify --client codex
 ```
 
 Os perfis iniciais publicam em `~/.agents/skills` e `~/.claude/skills`. A segunda raiz usa junctions no Windows. Use `roots = ["agents"]` no perfil se precisar só da primeira. Um novo plano deve indicar `manter`. Escolha os clientes instalados com `--client` (codex, claude, opencode, pi ou agy). A verificação consulta clientes reais. Sem seleção, espera os cinco.
 
+## Integração com agentes
+
+Use `skillctl --from-skill CAMINHO context --json` para obter o checkout, HOME, perfil, interpretador e plataforma. CAMINHO pode ser um diretório registrado em `skills/` ou `releases/` ou seu link publicado. Tanto `--from-skill` quanto `--catalog` são opções globais, mutuamente exclusivas. O perfil padrão é `desktop`. Passe `--profile vps-headless` depois do comando em servidores. Para confirmar presença ou retirada, use `clients --present NOME` ou `clients --absent NOME`, também disponíveis em `verify`. Essas consultas exigem HOME real.
+
+## Revisão local de arquivos
+
+Bearers literais longos bloqueiam a operação por padrão. Apenas se o arquivo integral já foi revisado e sua origem confirmada, o operador pode registrar uma revisão no arquivo privado `~/.skillctl/bearer-reviews.toml`. Exemplo fictício de formato:
+
+```toml
+[[review]]
+name = "demo"
+origin = "org/repo"
+source = "skills/demo"
+file = "scripts/client.js"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+```
+
+Aplique explicitamente com `skillctl --catalog PASTA --use-local-reviews audit demo`. O arquivo é lido no HOME real, independentemente de `--home`. Somente o conjunto exato de nome, origem, pasta remota, arquivo relativo e SHA-256 integral permite tratar o achado como HIGH, ainda sujeito à justificativa. Outras regras permanecem ativas. Não copie políticas recebidas com uma skill. Sem a opção, o bloqueio original continua.
+
 ## Operação
 
-Use o mesmo prefixo `python -I -B skillctl.py --catalog ../meu-catalogo`. Para ensaiar com um HOME temporário absoluto, passe `--home CAMINHO` depois do comando. Isso muda o inventário e os destinos. As alterações de conteúdo continuam no catálogo selecionado.
+Use o mesmo prefixo `skillctl --catalog ../meu-catalogo`. Para ensaiar com um HOME temporário absoluto, passe `--home CAMINHO` depois do comando. Isso muda o inventário e os destinos. As alterações de conteúdo continuam no catálogo selecionado.
 
 | Comando | Efeito |
 |---|---|
@@ -59,12 +81,12 @@ Revise código, instruções e licenças de terceiros antes da publicação. As 
 
 Mantenha um catálogo ativo por HOME, em caminho estável. Links diretos refletem as edições imediatamente. Para transportar conteúdo, versione juntos `skills.toml`, `skills/`, receitas em `imports/`, testes, cópias e arquivos retirados que desejar preservar. Preserve os finais de linha do conteúdo importado. Ignore `.skillctl-new.lock/`, `.skillctl-transaction/` e `.skillctl-recovered-*/`. O inventário, as pausas e os registros de revisão em `~/.skillctl` pertencem a cada máquina.
 
-Para atualizar o CLI, extraia a nova versão em outra pasta, prepare o ambiente e rode `status` e `plan` apontando ao mesmo catálogo. Refaça prévias após a troca. Para voltar, use a pasta anterior e o commit compatível do catálogo. Se mover o catálogo, desvincule as publicações antigas antes de mudar de caminho.
+Para atualizar, confira a nova tag e seu SHA, use o instalador no clone revisado e rode `status` e `plan` apontando ao mesmo catálogo. Refaça prévias após a troca. Para voltar, use o mesmo instalador com a tag e o SHA anteriores disponíveis no clone. Ele valida e reativa a versão anterior. Confira a compatibilidade do catálogo. Se mover o catálogo, desvincule as publicações antigas antes de mudar de caminho.
 
 Após interrupção, confirme que não há escritor ativo antes de remover uma trava vazia residual. Preserve o diário. Rode `prepare recover` e, se os movimentos propostos estiverem corretos, `apply recover --expect-plan HASH`. A recuperação cobre conteúdo. Para links, inspecione `plan` e `doctor` e preserve destinos desconhecidos. Nunca apague o alvo de um link para resolver um conflito.
 
 ## Desenvolvimento
 
-Execute `python -B -m unittest discover -s tests -v` na raiz da instalação. A suíte usa diretórios temporários e origens Git locais. A CI cobre Windows e Ubuntu com Python 3.11 e 3.14.
+Em um ambiente virtual com `python -m pip install -r requirements.txt`, execute `python -B -m unittest discover -s tests -v` na raiz da instalação. A suíte usa diretórios temporários e origens Git locais. A CI cobre Windows e Ubuntu com Python 3.11 e 3.14.
 
 [Licença MIT](LICENSE)
