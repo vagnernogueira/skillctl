@@ -873,5 +873,7 @@ def dispatch(argv):
 
 
 if __name__ == "__main__":
+    if not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.modules["skillctl"] = sys.modules[__name__]
     sys.exit(main())

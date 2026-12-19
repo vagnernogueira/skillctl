@@ -7,12 +7,12 @@ Gerencie seu próprio catálogo de [Agent Skills](https://agentskills.io/) no Wi
 Requer Git e CPython 3.11+ com venv e pip. No Windows habilite a criação de links simbólicos de diretório, por exemplo pelo Modo de Desenvolvedor. Obtenha a tag publicada em [GitHub Releases](https://github.com/vagnernogueira/skillctl/releases), em uma pasta separada do catálogo.
 
 ```sh
-git clone --branch v1.1.0 https://github.com/vagnernogueira/skillctl.git
+git clone --branch v1.1.1 https://github.com/vagnernogueira/skillctl.git
 cd skillctl
 git rev-parse HEAD
 ```
 
-Compare a revisão com a Release antes de executar os scripts. Substitua `SHA_COMPLETO` pelo commit publicado. No PowerShell execute `.\install.ps1 --tag v1.1.0 --commit SHA_COMPLETO`. No Bash use `bash install.sh --tag v1.1.0 --commit SHA_COMPLETO`. Ambos verificam a tag local, exportam o commit, instalam PyYAML num ambiente virtual por versão e testam o lançador antes de ativá-lo. A instalação exige o clone com metadados Git. Para usar o ZIP diretamente, crie um ambiente virtual, instale `python -m pip install -r requirements.txt` e substitua `skillctl` nos exemplos por `python -I -B skillctl.py`.
+Compare a revisão com a Release antes de executar os scripts. Substitua `SHA_COMPLETO` pelo commit publicado. No PowerShell execute `.\install.ps1 --tag v1.1.1 --commit SHA_COMPLETO`. No Bash use `bash install.sh --tag v1.1.1 --commit SHA_COMPLETO`. Ambos verificam a tag local, exportam o commit, instalam PyYAML num ambiente virtual por versão e testam o lançador antes de ativá-lo. A instalação exige o clone com metadados Git. Para usar o ZIP diretamente, crie um ambiente virtual, instale `python -m pip install -r requirements.txt` e substitua `skillctl` nos exemplos por `python -I -B skillctl.py`.
 
 Por padrão, a distribuição fica em `~/.local/share/skillctl/TAG`. Inclua `~/.local/bin` no PATH ou use o caminho completo de `skillctl` (Windows, `skillctl.cmd`). Com `--prefix PASTA`, o diretório de comandos passa a ser `PASTA/bin`. O clone pode ser removido depois da instalação. A publicação local funciona offline. Para importações, o Git precisa de suporte a fetch filtrado.
 
