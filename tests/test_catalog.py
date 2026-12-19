@@ -109,3 +109,16 @@ class Catalog(unittest.TestCase):
         empty.mkdir()
         self.apply(empty, "init")
         self.assertTrue((empty / "skills.toml").exists())
+
+    def test_context_from_link(self):
+        self.apply(self.a, "new", "demo")
+        self.apply(self.a, "sync")
+        link = self.home / ".agents/skills/demo"
+        cmd = [sys.executable, "-I", "-B", str(self.app / "skillctl.py"), "--from-skill", str(link)]
+        proc = subprocess.run([*cmd, "context", "--home", str(self.home)], capture_output=True,
+                              cwd=self.b, check=True)
+        self.assertEqual(json.loads(proc.stdout), self.cli(self.a, "context"))
+        for extra in [["--catalog", str(self.b)], ["--from-skill", str(link)]]:
+            self.assertNotEqual(subprocess.run([*cmd, *extra, "context"], capture_output=True).returncode, 0)
+        (self.a / "skills.toml").write_text("[invalid]")
+        self.assertNotEqual(subprocess.run([*cmd, "context"], capture_output=True).returncode, 0)

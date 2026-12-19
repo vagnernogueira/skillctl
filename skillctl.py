@@ -695,21 +695,33 @@ def use_catalog(path):
         BASE, SOURCE, MANIFEST = previous
 
 
+def from_skill(path):
+    """Somente uma pasta diretamente abaixo de skills/ ou releases/."""
+    entry = Path(path).resolve(strict=True)
+    check(entry.parent.name in ("skills", "releases") and name_ok(entry.name),
+          "Informe a pasta física ou o link de uma skill do catálogo")
+    regular(entry / "SKILL.md")
+    root = entry.parents[1]
+    with use_catalog(root):
+        check(entry.name in manifest().get("skills", {}), "Skill fora do catálogo")
+    return root
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    parser.add_argument("--catalog", metavar="PASTA")
-    prefix = 0
-    if argv and argv[0] == "--catalog":
-        prefix = 2
-    elif argv and argv[0].startswith("--catalog="):
-        prefix = 1
-    path = parser.parse_args(argv[:prefix]).catalog
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--catalog", metavar="PASTA")
+    source.add_argument("--from-skill", metavar="PASTA")
+    options, tail = parser.parse_known_args(argv)
     try:
-        check(path != "", "Informe a pasta do catálogo")
+        check(options.catalog != "" and options.from_skill != "", "Informe a pasta do catálogo")
+        check(not any(x.split("=")[0] in ("--catalog", "--from-skill") for x in argv[1:]),
+              "Escolha uma única origem antes do comando")
+        path = from_skill(options.from_skill) if options.from_skill else options.catalog
         with use_catalog(BASE if path is None else path):
-            return dispatch(argv[prefix:])
-    except (OSError, ValueError) as error:
+            return dispatch(tail)
+    except (OSError, ValueError, RuntimeError) as error:
         print(json.dumps({"erro": str(error)}))
         return 1
 
@@ -740,14 +752,17 @@ def dispatch(argv):
         print(json.dumps(result, indent=None if compact else 2))
         return code
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
-        prog="skillctl [--catalog PASTA]",
+        prog="skillctl [--catalog PASTA | --from-skill PASTA]",
         epilog="Prévia: prepare OPERAÇÃO [argumentos]. Aplicar: apply OPERAÇÃO [argumentos] --expect-plan HASH")
-    parser.add_argument("command", choices=[*"list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
+    parser.add_argument("command", choices=[*"context list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
                         help="Use COMANDO --help para os fluxos de conteúdo")
     parser.add_argument("name", nargs="?")
     parser.add_argument("--profile", default="desktop")
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--client", choices=CLIENTS, action="append")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--present")
+    target.add_argument("--absent")
     parser.add_argument("--template", choices=("basic", "python"), help="Modelo para new")
     parser.add_argument("--reason", help="Justificativa de review")
     parser.add_argument("--live", action="store_true", help="Voltar à origem direta com release")
@@ -767,6 +782,9 @@ def dispatch(argv):
         check(a.command == "recover" or not info(BASE / ".skillctl-transaction"),
               "Recuperação pendente. Use recover --dry-run")
         check(not a.client or a.command in ("clients", "verify"), "--client requer clients ou verify")
+        for name in (a.present, a.absent):
+            check(name is None or (a.command in ("clients", "verify") and not a.pi_agent and name_ok(name)),
+                  "Use --present ou --absent com clients ou verify e nome válido")
         check(not a.template or a.command == "new", "--template requer new")
         check(a.reason is None or a.command == "review", "--reason requer review")
         check(not a.live or a.command == "release", "--live requer release")
@@ -788,7 +806,12 @@ def dispatch(argv):
         check(a.pi_agent or (a.pi_add is None and a.pi_remove is None and not a.pi_adopt),
               "Informe --pi-agent")
         check(a.pi_agent is None or a.pi_agent, "Agente ausente")
-        if a.command == "init":
+        if a.command == "context":
+            check(not a.pi_agent, "context não consulta perfis Pi")
+            catalog(a.profile)
+            result = dict(checkout=str(BASE), home=str(home), perfil=a.profile,
+                          python=sys.executable, plataforma=sys.platform)
+        elif a.command == "init":
             check(not a.pi_agent, "init não altera perfis Pi")
             result = initialize(home, a.expect_plan)
         elif a.pi_agent:
@@ -814,7 +837,7 @@ def dispatch(argv):
             check(home == Path.home().absolute(), "Clientes exigem HOME real")
             from verificar_clientes import probe
             result, code = run(a, home, state, False) if a.command == "verify" else ({}, 0)
-            reports = probe(a.client or CLIENTS, a.profile, verbose=a.verbose)
+            reports = probe(a.client or CLIENTS, a.profile, a.present, a.absent, verbose=a.verbose)
             code |= int(not all(r["ok"] for r in reports.values()))
             result.update(clientes=reports, ok=not code)
             if code:

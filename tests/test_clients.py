@@ -58,3 +58,13 @@ class Verification(unittest.TestCase):
         self.assertEqual(clients.codex("."), [])
         exchange.return_value = {"response": {"response": {"commands": [{"name": "demo"}]}}}
         self.assertEqual(clients.claude("."), [("demo", None)])
+
+    def test_cli_filters(self):
+        from contextlib import redirect_stdout
+        import io
+        with tempfile.TemporaryDirectory() as tmp, patch.object(clients, "probe", return_value={}) as probe:
+            (Path(tmp) / "skills.toml").write_text("[profiles.desktop]\nroots=['agents']\ngui=true")
+            for flag in ("--present", "--absent"):
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(clients.ctl.main(["--catalog", tmp, "clients", "--client", "pi", flag, "demo"]), 0)
+                self.assertEqual(probe.call_args.args[2:], ("demo", None) if flag == "--present" else (None, "demo"))
