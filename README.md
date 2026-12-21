@@ -6,7 +6,7 @@ Gerencie seu próprio catálogo de [Agent Skills](https://agentskills.io/) no Wi
 
 Para versões com o asset `skillctl.zip`, use CPython 3.11+ com venv e pip no Windows ou Linux. Não é necessário clonar o projeto. O instalador baixa a wheel de PyYAML do índice do pip e requer rede e uma wheel compatível. As operações com repositórios continuam exigindo Git.
 
-1. Baixe `skillctl.zip` e `SHA256SUMS` da mesma [release](https://github.com/vagnernogueira/skillctl/releases). Verifique o ZIP antes de extrair. No Linux use `sha256sum -c SHA256SUMS`. No Windows compare `(Get-FileHash .\skillctl.zip -Algorithm SHA256).Hash` com a entrada correspondente.
+1. Baixe `skillctl.zip`, `delivery-release.json` e `SHA256SUMS` da mesma [release](https://github.com/vagnernogueira/skillctl/releases). Verifique o ZIP antes de extrair. No Linux use `sha256sum -c SHA256SUMS`. No Windows compare `(Get-FileHash .\skillctl.zip -Algorithm SHA256).Hash` com a entrada correspondente.
 2. Extraia em uma pasta vazia e abra o terminal nela. Substitua TAG e SHA_COMPLETO pela tag e pelos 40 dígitos do commit da release. Os metadados internos são conferidos contra esses valores.
 3. Execute `bash install.sh --bundle --tag TAG --commit SHA_COMPLETO` ou `.\install.ps1 --bundle --tag TAG --commit SHA_COMPLETO`. Confira `skillctl --help`. Para reativar uma versão, repita com o pacote e a revisão daquela versão. O instalador preserva o ambiente de cada versão.
 

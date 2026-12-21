@@ -12,7 +12,7 @@ permissions:
 jobs:
   validate:
     if: github.ref_type != 'tag' || github.event_name != 'push'
-    uses: vagnernogueira/ci-workflows/.github/workflows/validate.yml@42f448c4878dcd6186a3f2403c905c9c969a656c
+    uses: vagnernogueira/ci-workflows/.github/workflows/validate.yml@53cc93ce9a2d832cbf124de86ea298ac2343fb83
   compatibility:
     uses: ./.github/workflows/tests.yml
   cli:
@@ -20,4 +20,4 @@ jobs:
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     permissions:
       contents: write
-    uses: vagnernogueira/ci-workflows/.github/workflows/release-cli.yml@42f448c4878dcd6186a3f2403c905c9c969a656c
+    uses: vagnernogueira/ci-workflows/.github/workflows/release-cli.yml@53cc93ce9a2d832cbf124de86ea298ac2343fb83

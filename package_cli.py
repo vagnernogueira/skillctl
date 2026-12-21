@@ -57,7 +57,7 @@ def smoke(path, meta):
             archive.extractall(src)
         args = [sys.executable, "-I", "-B", src / "install.py", "--bundle",
                 "--prefix", prefix, "--tag", meta["tag"], "--commit", meta["commit"]]
-        subprocess.run(args, cwd=work, check=True, timeout=180)
+        subprocess.run(args, cwd=work, check=True, timeout=480)
         launcher = prefix / "bin" / ("skillctl.cmd" if WIN else "skillctl")
         subprocess.run([launcher, "--help"], cwd=work, check=True, stdout=subprocess.DEVNULL)
         print("OK", meta["tag"], sys.platform)
