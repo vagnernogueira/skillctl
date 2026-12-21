@@ -1,0 +1,23 @@
+name: Delivery
+on:
+  pull_request:
+  push:
+    branches: ['main']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.ref_type != 'tag' || github.event_name != 'push'
+    uses: vagnernogueira/ci-workflows/.github/workflows/validate.yml@53cc93ce9a2d832cbf124de86ea298ac2343fb83
+  compatibility:
+    uses: ./.github/workflows/tests.yml
+  cli:
+    needs: compatibility
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    permissions:
+      contents: write
+    uses: vagnernogueira/ci-workflows/.github/workflows/release-cli.yml@53cc93ce9a2d832cbf124de86ea298ac2343fb83

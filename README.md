@@ -2,7 +2,15 @@
 
 Gerencie seu próprio catálogo de [Agent Skills](https://agentskills.io/) no Windows ou Linux. O CLI cria skills, importa revisões do GitHub e publica links locais para os clientes. A distribuição começa sem skills. Você controla o conteúdo e pode versioná-lo em um repositório separado.
 
-## Instalar
+## Instalar pelo pacote de uma release
+
+Para versões com o asset `skillctl.zip`, use CPython 3.11+ com venv e pip no Windows ou Linux. Não é necessário clonar o projeto. O instalador baixa a wheel de PyYAML do índice do pip e requer rede e uma wheel compatível. As operações com repositórios continuam exigindo Git.
+
+1. Baixe `skillctl.zip`, `delivery-release.json` e `SHA256SUMS` da mesma [release](https://github.com/vagnernogueira/skillctl/releases). Verifique o ZIP antes de extrair. No Linux use `sha256sum -c SHA256SUMS`. No Windows compare `(Get-FileHash .\skillctl.zip -Algorithm SHA256).Hash` com a entrada correspondente.
+2. Extraia em uma pasta vazia e abra o terminal nela. Substitua TAG e SHA_COMPLETO pela tag e pelos 40 dígitos do commit da release. Os metadados internos são conferidos contra esses valores.
+3. Execute `bash install.sh --bundle --tag TAG --commit SHA_COMPLETO` ou `.\install.ps1 --bundle --tag TAG --commit SHA_COMPLETO`. Confira `skillctl --help`. Para reativar uma versão, repita com o pacote e a revisão daquela versão. O instalador preserva o ambiente de cada versão.
+
+## Instalar pelo Git
 
 Requer Git e CPython 3.11+ com venv e pip. No Windows habilite a criação de links simbólicos de diretório, por exemplo pelo Modo de Desenvolvedor. Obtenha a tag publicada em [GitHub Releases](https://github.com/vagnernogueira/skillctl/releases), em uma pasta separada do catálogo.
 
@@ -90,3 +98,10 @@ Após interrupção, confirme que não há escritor ativo antes de remover uma t
 Em um ambiente virtual com `python -m pip install -r requirements.txt`, execute `python -B -m unittest discover -s tests -v` na raiz da instalação. A suíte usa diretórios temporários e origens Git locais. A CI cobre Windows e Ubuntu com Python 3.11 e 3.14.
 
 [Licença MIT](LICENSE)
+
+
+## Desenvolvimento e entrega
+
+Na raiz do checkout, com GNU Make e CPython 3.11+, use `make setup`, `make dev` (ajuda), `make test` e `make check`. O alvo `make build-local` gera `dist/skillctl.zip` e valida a instalação em um prefixo temporário. O ZIP local contém os arquivos do diretório de trabalho e identifica o commit de base. Use uma árvore limpa para reproduzir a entrega.
+
+O componente CLI de `delivery.json` usa a versão de `versions/cli.txt`, sem o prefixo v. A CI verifica PRs e pushes em main. A matriz testa Windows e Linux com Python 3.11 e 3.14. Somente o push de uma tag de versão correspondente pode publicar. Uma candidata usa o sufixo `-rc.1`, por exemplo. Os workflows de [ci-workflows](https://github.com/vagnernogueira/ci-workflows) ficam fixados no mesmo SHA em `.github/workflows/delivery.yml`. Ao atualizar, preserve o job de compatibilidade e a permissão de escrita restrita à publicação da CLI.
