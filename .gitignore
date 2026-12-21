@@ -5,3 +5,4 @@ __pycache__/
 .skillctl-new.lock/
 .skillctl-transaction/
 .skillctl-recovered-*/
+dist/
