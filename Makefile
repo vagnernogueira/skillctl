@@ -2,6 +2,7 @@
 .PHONY: help
 help:
 	@echo "help - Lista os alvos e seus parâmetros"
+	@echo "install-cli - Instala o pacote oficial extraído em BUNDLE com VERSION e COMMIT"
 	@echo "setup - Instala as dependências de desenvolvimento"
 	@echo "dev - Exibe o uso do skillctl"
 	@echo "test - Executa os testes"
@@ -43,3 +44,7 @@ build-local:
 
 package test-package:
 	$(PYTHON) -B package_cli.py $@
+
+.PHONY: install-cli
+install-cli:
+	$(PYTHON) -I -B "$(BUNDLE)/install.py" --bundle --tag "v$(VERSION)" --commit "$(COMMIT)"
