@@ -19,3 +19,27 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -B -m unittest discover -s tests -v
       - run: python -B package_cli.py smoke
+  inventory:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: legacy
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: modern
+        with:
+          python-version: '3.15'
+      - run: python -m pip install -r requirements.txt
+      - name: Gravar com 3.15 e conferir com 3.11
+        env:
+          SKILLCTL_OTHER_PYTHON: ${{ steps.legacy.outputs.python-path }}
+        run: python -B -m unittest discover -s tests -p test_cli.py -k cross_python -v
+      - name: Gravar com 3.11 e conferir com 3.15
+        env:
+          SKILLCTL_OTHER_PYTHON: ${{ steps.modern.outputs.python-path }}
+        run: '& "${{ steps.legacy.outputs.python-path }}" -B -m unittest discover -s tests -p test_cli.py -k cross_python -v'

@@ -435,6 +435,59 @@ def link_record(path, s):
     return {"target": raw, "id": [s.st_dev, s.st_ino, getattr(s, "st_birthtime_ns", s.st_ctime_ns)]}
 
 
+def windows_link_ids(path):
+    """Consulta as duas identidades no mesmo handle, sem seguir o link."""
+    import ctypes as ct
+    from ctypes import wintypes as wt
+
+    class HandleInfo(ct.Structure):
+        _fields_ = [("attributes", wt.DWORD), ("created", wt.FILETIME),
+                    ("accessed", wt.FILETIME), ("written", wt.FILETIME),
+                    ("volume", wt.DWORD), ("size_high", wt.DWORD), ("size_low", wt.DWORD),
+                    ("links", wt.DWORD), ("index_high", wt.DWORD), ("index_low", wt.DWORD)]
+
+    class FileIdInfo(ct.Structure):
+        _fields_ = [("volume", ct.c_uint64), ("index", ct.c_ubyte * 16)]
+
+    api = ct.WinDLL("kernel32", use_last_error=True)
+    api.CreateFileW.argtypes = [wt.LPCWSTR, wt.DWORD, wt.DWORD, wt.LPVOID, wt.DWORD, wt.DWORD, wt.HANDLE]
+    api.CreateFileW.restype = wt.HANDLE
+    api.GetFileInformationByHandle.argtypes = [wt.HANDLE, ct.POINTER(HandleInfo)]
+    api.GetFileInformationByHandleEx.argtypes = [wt.HANDLE, ct.c_int, wt.LPVOID, wt.DWORD]
+    api.CloseHandle.argtypes = [wt.HANDLE]
+    # OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS
+    handle = api.CreateFileW(str(path), 0, 7, None, 3, 0x00200000 | 0x02000000, None)
+    if handle == wt.HANDLE(-1).value:
+        raise ct.WinError(ct.get_last_error())
+    try:
+        old, new = HandleInfo(), FileIdInfo()
+        if not api.GetFileInformationByHandle(handle, ct.byref(old)):
+            raise ct.WinError(ct.get_last_error())
+        if not api.GetFileInformationByHandleEx(handle, 18, ct.byref(new), ct.sizeof(new)):  # FileIdInfo
+            raise ct.WinError(ct.get_last_error())
+        ticks = (old.created.dwHighDateTime << 32) | old.created.dwLowDateTime
+        birth = (ticks - 116444736000000000) * 100
+        return ([old.volume, (old.index_high << 32) | old.index_low, birth],
+                [new.volume, int.from_bytes(new.index, "little"), birth])
+    finally:
+        api.CloseHandle(handle)
+
+
+def owns_link(path, actual, record):
+    if not actual or not record:
+        return False
+    if actual == record:
+        return True
+    if not WIN or actual.keys() != record.keys() or actual["target"] != record["target"]:
+        return False
+    current, saved = actual["id"], record["id"]
+    small, large = sorted((current[0], saved[0]))
+    if current[1:] != saved[1:] or not 0 <= small < 2**32 <= large < 2**64:
+        return False
+    legacy, full = windows_link_ids(path)
+    return (current, saved) in ((legacy, full), (full, legacy))
+
+
 def check_shadow(home, name, src):
     for root in EXTERNAL:
         parent = home / root
@@ -459,7 +512,7 @@ def inspect(home, key, record, wanted, remove=False, src=None):
             if actual:
                 row["alvo"] = actual["target"]
                 row["quebrado"] = not dest.exists()
-            if not actual or actual != record:
+            if not owns_link(dest, actual, record):
                 row["motivo"] = "sem propriedade comprovada ou link alterado"
             elif remove:
                 row["acao"] = "remover"
@@ -505,7 +558,7 @@ def change(home, state, records, row, original=False):
                 stage.symlink_to(src, target_is_directory=True)
                 check(stage.samefile(src), "Symlink inválido")
                 staged = link_record(stage, stage.lstat())
-                check(link_record(dest, dest.lstat()) == records[key], "Junction alterada")
+                check(owns_link(dest, link_record(dest, dest.lstat()), records[key]), "Junction alterada")
                 dest.rename(backup)
                 try:
                     stage.rename(dest)

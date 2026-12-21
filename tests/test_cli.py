@@ -54,8 +54,8 @@ gui = false
 requires = []
 """, encoding="utf8")
 
-    def cli(self, *args, code=0):
-        p = subprocess.run([sys.executable, "-B", "-m", "skillctl", *args,
+    def cli(self, *args, code=0, python=sys.executable):
+        p = subprocess.run([python, "-B", "-m", "skillctl", *args,
                             "--home", str(self.home), "--json"], cwd=self.repo,
                            env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)),
                            stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
@@ -72,6 +72,26 @@ requires = []
 
     def edit(self, old, new):
         self.man.write_text(self.man.read_text(encoding="utf8").replace(old, new), encoding="utf8")
+
+    @unittest.skipUnless(WIN and os.environ.get("SKILLCTL_OTHER_PYTHON"), "CI Windows com dois Pythons")
+    def test_cross_python_inventory(self):
+        other = os.environ["SKILLCTL_OTHER_PYTHON"]
+        self.apply("sync")
+        before = self.state.read_bytes()
+        # Garante que o runner realmente exercitou os dois formatos de st_dev.
+        for path in (self.a, self.b):
+            dev = subprocess.check_output([other, "-c", "import os, sys; print(os.lstat(sys.argv[1]).st_dev)",
+                                           str(path)])
+            self.assertNotEqual(path.lstat().st_dev, int(dev))
+        plan = self.cli("sync", "--dry-run", python=other)
+        self.assertEqual(["manter", "manter"], [r["acao"] for r in plan["links"]])
+        self.assertEqual(self.state.read_bytes(), before)
+        # Mantém a junction original viva para impedir reutilização do inode.
+        self.b.rename(self.b.with_name("original"))
+        link(self.src, self.b)
+        rejected = self.cli("sync", "--dry-run", python=other, code=1)
+        self.assertEqual(["manter", "conflito"], [r["acao"] for r in rejected["links"]])
+        self.assertEqual(self.state.read_bytes(), before)
 
     def test_cycle(self):
         plan = self.cli("plan")
