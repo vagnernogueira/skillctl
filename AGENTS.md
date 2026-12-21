@@ -1,8 +1,9 @@
-<!-- project-delivery:begin sha256=826aa33d3a8693b59009f182e81738b8f94fe606b4b5f6ba9accb7e216f48179 -->
+<!-- project-delivery:begin sha256=796f25db3d90630eb918b42438431e33fa9966d118f98fd353a9151bd2081098 -->
 ## Entrega por tag
 
 Antes de mudar testes, build ou entrega, confira delivery.json e Makefile. Use [project-delivery](https://github.com/vagnernogueira/agent-skills/tree/main/skills/project-delivery) para atualizar o contrato e [ci-workflows](https://github.com/vagnernogueira/ci-workflows) para conferir o schema e os workflows reutilizáveis.
 
+- Quando usar Node.js, defina `nodeVersion` exato em delivery.json e use essa versão na CI e no desenvolvimento. Evite instalar outro Node nas receitas. Projetos sem Node omitem o campo.
 - Use `make help` para descobrir os alvos. Documente cada alvo público no formato `alvo - descrição`. Registre a justificativa de cada job local fora deste bloco com `- delivery-exception nome-do-job - motivo técnico`.
 - Desenvolva com `make dev`, rode `make test` e conclua com `make check`. Registre o ambiente e os resultados. Use `make build-local` para pacotes ou imagens sem publicação.
 - PR e push direto na branch padrão validam. Siga git-workflow para integrar mudanças e preparar versões. Informe componente, versão, tag, SHA e saídas antes de publicar.
