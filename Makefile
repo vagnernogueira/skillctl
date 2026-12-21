@@ -1,3 +1,15 @@
+.DEFAULT_GOAL := help
+.PHONY: help
+help:
+	@echo "help - Lista os alvos e seus parâmetros"
+	@echo "setup - Instala as dependências de desenvolvimento"
+	@echo "dev - Exibe o uso do skillctl"
+	@echo "test - Executa os testes"
+	@echo "check - Executa testes e verificações do projeto"
+	@echo "build-local - Gera e verifica o artefato local sem publicar"
+	@echo "package - Gera o pacote em DIST com COMPONENT, VERSION e OUTPUT"
+	@echo "test-package - Testa COMPONENT, VERSION e OUTPUT em DIST"
+
 ifeq ($(OS),Windows_NT)
 PYTHON ?= python
 VENV = .venv/Scripts/python.exe
@@ -6,9 +18,7 @@ PYTHON ?= python3
 VENV = .venv/bin/python
 endif
 
-.PHONY: help setup dev test check build-local package test-package
-help:
-	@echo "setup dev test check build-local package test-package"
+.PHONY: setup dev test check build-local package test-package
 
 setup: .venv/.ready
 $(VENV):
