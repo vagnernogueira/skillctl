@@ -1,12 +1,12 @@
 .DEFAULT_GOAL := help
 .PHONY: help
 help:
-	@echo "help - Lista os alvos e seus parâmetros"
-	@echo "install-cli - Instala o pacote oficial extraído em BUNDLE com VERSION e COMMIT"
-	@echo "setup - Instala as dependências de desenvolvimento"
+	@echo "help - Lista os alvos e seus argumentos"
+	@echo "install-cli - Instala o pacote oficial em BUNDLE com VERSION e COMMIT"
+	@echo "setup - Prepara o ambiente de desenvolvimento"
 	@echo "dev - Exibe o uso do skillctl"
 	@echo "test - Executa os testes"
-	@echo "check - Executa testes e verificações do projeto"
+	@echo "check - Executa testes e valida o projeto"
 	@echo "build-local - Gera e verifica o artefato local sem publicar"
 	@echo "package - Gera o pacote em DIST com COMPONENT, VERSION e OUTPUT"
 	@echo "test-package - Testa COMPONENT, VERSION e OUTPUT em DIST"
