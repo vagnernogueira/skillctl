@@ -6,13 +6,17 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
 jobs:
   validate:
     if: github.ref_type != 'tag' || github.event_name != 'push'
-    uses: vagnernogueira/ci-workflows/.github/workflows/validate.yml@851e5c3799c4e0436c19a295ac98fa6314d6cc3f # v1.0.0
+    uses: vagnernogueira/ci-workflows/.github/workflows/validate.yml@40c6c78034e5b375da48f2deff7b9b51923b3cca # v1.1.0
   compatibility:
     uses: ./.github/workflows/tests.yml
   cli:
@@ -20,4 +24,4 @@ jobs:
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
     permissions:
       contents: write
-    uses: vagnernogueira/ci-workflows/.github/workflows/release-cli.yml@851e5c3799c4e0436c19a295ac98fa6314d6cc3f # v1.0.0
+    uses: vagnernogueira/ci-workflows/.github/workflows/release-cli.yml@40c6c78034e5b375da48f2deff7b9b51923b3cca # v1.1.0
