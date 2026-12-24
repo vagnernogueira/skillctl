@@ -125,3 +125,27 @@ Em um ambiente virtual com `python -m pip install -r requirements.txt`, execute 
 Na raiz do checkout, com GNU Make e CPython 3.11+, use `make setup`, `make dev` (ajuda), `make test` e `make check`. O alvo `make build-local` gera `dist/skillctl.zip` e valida a instalação em um prefixo temporário. O ZIP local contém os arquivos do diretório de trabalho e identifica o commit de base. Use uma árvore limpa para reproduzir a entrega.
 
 O componente CLI de `delivery.json` usa a versão de `versions/cli.txt`, sem o prefixo v. A CI verifica PRs e pushes em main. A matriz testa Windows e Linux com Python 3.11 e 3.14. No Windows, a CI também grava e lê o inventário entre Python 3.11 e 3.15 nos dois sentidos, com symlinks e junctions. Somente o push de uma tag de versão correspondente pode publicar. Uma candidata usa o sufixo `-rc.1`, por exemplo. Os workflows de [ci-workflows](https://github.com/vagnernogueira/ci-workflows) ficam fixados no mesmo SHA em `.github/workflows/delivery.yml`. Ao atualizar, preserve o job de compatibilidade e a permissão de escrita restrita à publicação da CLI.
+
+## Instruções de inicialização
+
+Recurso opcional para catálogos confiáveis. Em instructions/manifest.toml declare
+`common = ["base"]` e na seção `[profiles]` liste os clientes por perfil, por exemplo
+`desktop = ["codex", "claude", "opencode", "pi", "agy"]`.
+Componha common/base.md, environments/desktop.md e, se existir, harnesses/CLIENTE.md
+dentro de instructions/. Use os caminhos padrão do HOME de cada cliente.
+Revise imports anteriores e configurações de diretório alternativas antes de ativar.
+
+```sh
+skillctl --catalog . instructions render --profile desktop --client codex
+skillctl --catalog . instructions diff --profile desktop
+skillctl --catalog . prepare sync --profile desktop --instructions
+skillctl --catalog . apply sync --profile desktop --instructions --expect-plan HASH
+skillctl --catalog . instructions verify --profile desktop
+```
+
+O plano global inclui os destinos e hashes de origem composta e estado anterior.
+O texto externo ao bloco permanece intacto. Edições internas bloqueiam a atualização.
+Compare com o histórico em ~/.skillctl/instructions/HASH/ antes de restaurar um arquivo
+ou retirar manualmente um bloco. A escrita é atômica por arquivo. Em caso de interrupção,
+revise o diff e gere outro plano. A remoção de um cliente da lista deixa seu arquivo intacto.
+Use instructions status ou plan para inspecionar hashes, sem expor o texto do diff.
