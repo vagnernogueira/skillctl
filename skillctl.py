@@ -182,7 +182,7 @@ def manifest():
     return config
 
 
-def catalog(profile, published=False):
+def catalog(profile, published=False, reports=None):
     config = manifest()
     protected = reserved(config)
     exceptions = config.get("security_exceptions", {})
@@ -202,7 +202,7 @@ def catalog(profile, published=False):
     for name, spec in config.get("skills", {}).items():
         check(name_ok(name) and name not in protected and isinstance(spec, dict)
               and spec.keys() <= {"os", "gui", "requires", "origin", "revision", "vendor", "imported",
-                                  "python", "test", "doctor", "release", "publish_global"}
+                                  "python", "test", "doctor", "release", "publish_global", "usage", "minimum"}
               and isinstance(spec.get("publish_global", True), bool)
               and ("test" not in spec or (spec["test"] is True and "origin" not in spec))
               and ("doctor" not in spec or (spec["doctor"] is True and "origin" not in spec and "python" in spec))
@@ -231,10 +231,13 @@ def catalog(profile, published=False):
             reasons.append("SO")
         if spec["gui"] and not selected["gui"]:
             reasons.append("GUI")
-        reasons.extend(f"fora do PATH: {x}" for x in spec["requires"] if not shutil.which(x))
-        if "python" in spec:
-            from lifecycle.runtime import requirements
-            reasons.extend(requirements(spec, runtimes))
+        reasons.extend(f"fora do PATH: {x}" for x in spec["requires"]
+                       if not (x == "python3" and "python" in spec) and not shutil.which(x))
+        from lifecycle.runtime import check_runtime
+        observed = {}
+        reasons.extend(check_runtime(spec, runtimes, observed))
+        if reports is not None:
+            reports[name] = (spec, observed)
         item = items[name] = {"incompativel": reasons, "terceiro": "origin" in spec,
                               "origem": str(path)}
         if not spec.get("publish_global", True):
@@ -815,7 +818,7 @@ def dispatch(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
         prog="skillctl [--catalog PASTA | --from-skill PASTA] [--use-local-reviews]",
         epilog="Prévia: prepare OPERAÇÃO [argumentos]. Aplicar: apply OPERAÇÃO [argumentos] --expect-plan HASH")
-    parser.add_argument("command", choices=[*"context list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
+    parser.add_argument("command", choices=[*"context requirements list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
                         help="Use COMANDO --help para os fluxos de conteúdo")
     parser.add_argument("name", nargs="?")
     parser.add_argument("--profile", default="desktop")
@@ -853,6 +856,8 @@ def dispatch(argv):
         check(a.expect_plan is None or (a.command in MUTATIONS and not a.dry_run), "Aplicação inválida")
         if a.command in ("new", "unlink", "retire", "enable", "disable", "test", "check", "review", "release"):
             check(managed(a.name), "Nome reservado ou inválido")
+        elif a.command == "requirements":
+            check(not a.pi_agent and (a.name is None or managed(a.name)), "Consulta de requisitos inválida")
         else:
             check(a.name is None, "Nome inesperado")
         check(a.command not in MUTATIONS or a.dry_run or a.expect_plan, "Use --dry-run ou --expect-plan HASH")
@@ -872,6 +877,14 @@ def dispatch(argv):
             catalog(a.profile)
             result = dict(checkout=str(BASE), home=str(home), perfil=a.profile,
                           python=sys.executable, plataforma=sys.platform)
+        elif a.command == "requirements":
+            from lifecycle.runtime import describe
+            reports = {}
+            _, items = catalog(a.profile, published=True, reports=reports)
+            check(a.name is None or a.name in items, "Skill desconhecida")
+            result = {name: dict(describe(reports[name][0], item), ambiente=reports[name][1]) for name, item in items.items()
+                      if a.name is None or name == a.name}
+            code = int(any("erro" in item for item in result.values()))
         elif a.command == "init":
             check(not a.pi_agent, "init não altera perfis Pi")
             result = initialize(home, a.expect_plan)

@@ -65,7 +65,7 @@ def revision(text, name, sha):
 
 
 def requirements(spec):
-    return {k: spec[k] for k in ("os", "gui", "requires", "python") if k in spec}
+    return {k: spec[k] for k in ("os", "gui", "requires", "python", "minimum", "usage") if k in spec}
 
 
 def scan_skill(name, files, spec, record):
