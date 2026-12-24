@@ -149,3 +149,43 @@ Compare com o histórico em ~/.skillctl/instructions/HASH/ antes de restaurar um
 ou retirar manualmente um bloco. A escrita é atômica por arquivo. Em caso de interrupção,
 revise o diff e gere outro plano. A remoção de um cliente da lista deixa seu arquivo intacto.
 Use instructions status ou plan para inspecionar hashes, sem expor o texto do diff.
+
+## Inspeção das instruções (1.5+)
+
+Use o perfil do host em que o comando roda. Para consultar outro perfil sem testar arquivos locais,
+use compare com --against. Cada ambiente adicional pode fornecer uma coleta de overview.
+O HTML abre diretamente no navegador, sem servidor, telemetria ou dependências de rede.
+
+```sh
+skillctl --catalog . instructions overview --profile desktop
+skillctl --catalog . instructions show --profile desktop --client codex
+skillctl --catalog . instructions explain --profile vps-headless --pi-agent dev-lead
+skillctl --catalog . instructions compare --profile desktop --client codex --against desktop/claude
+skillctl --catalog . instructions audit --profile desktop
+skillctl --catalog . instructions dashboard --profile desktop --output "$HOME/tmp/instructions/local.html"
+```
+
+Em outro host gere uma coleta privada, transfira o JSON por um canal confiável e indique
+o caminho local em --snapshot. Use um nome de saída novo por coleta. Os arquivos contêm
+texto integral de instruções e personas e podem incluir dados sensíveis. Mantenha-os privados.
+
+```sh
+# No servidor
+skillctl --catalog . instructions overview --profile vps-headless --json --output "$HOME/tmp/instructions/vps.json"
+# No desktop depois da transferência
+skillctl --catalog . instructions dashboard --profile desktop --snapshot "$HOME/tmp/instructions/vps.json" --output "$HOME/tmp/instructions/painel.html"
+skillctl --catalog . instructions compare --profile desktop --client pi --snapshot "$HOME/tmp/instructions/vps.json" --against vps-headless/pi/dev-lead
+```
+
+- overview resume destinos e personas. show imprime Markdown instalado ou previsto se ausente.
+  explain lista a ordem de composição. Os hashes SHA-256 de texto normalizam quebras de linha e
+  espaços nas extremidades e excluem os delimitadores válidos do gerenciador. O hash previsto
+  independe do HOME. A data da coleta varia. O plano de publicação continua independente.
+- compare mostra diferenças previstas e, com dados dos dois destinos, instaladas.
+  Use PERFIL, PERFIL/CLIENTE ou PERFIL/CLIENTE/AGENTE. Sem coleta do outro perfil,
+  compare usa as fontes locais desse perfil e compara só a previsão.
+- audit sai com código 1 em caso de divergência, substituição do Codex ou parágrafos repetidos
+  de pelo menos 60 caracteres. Texto externo isolado é informativo. Revise os achados manualmente.
+- O painel mostra os arquivos padrão, com o bloco Pi e a persona original para perfis isolados.
+  Não expande imports, adaptações dinâmicas do lançador, regras do projeto ou mensagens internas.
+  Os tokens são estimados por caracteres. O painel retrata a coleta e não monitora mudanças.

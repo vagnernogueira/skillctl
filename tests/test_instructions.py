@@ -58,3 +58,45 @@ class Startup(unittest.TestCase):
     def test_preserves_both_sides(self):
         old = ins.compose("before", "first") + "after"
         self.assertEqual(ins.compose(old, "second"), ins.compose("before", "second") + "after")
+
+    def test_inspect(self):
+        from lifecycle import inspection as inspect
+        from lifecycle.dashboard import render
+        path = self.home / ins.TARGETS["codex"]
+        path.parent.mkdir(parents=True)
+        path.write_bytes(ins.compose("</script><b>external</b>", "base\n\ndesktop").encode())
+        agent = self.home / "agents/alpha"
+        agent.mkdir(parents=True)
+        (agent / "APPEND_SYSTEM.md").write_text("role")
+        doc = inspect.collect(self.home, "desktop")
+        codex, pi, persona = doc["rows"]
+        self.assertEqual(codex["status"], "ok")
+        self.assertIn("external", codex["external"])
+        self.assertEqual(codex["sha256"], pi["sha256"])
+        self.assertEqual(pi["status"], "ausente")
+        self.assertTrue(persona["planned"].endswith("role"))
+        self.assertNotIn("</script><b>", render([doc]))
+        path.write_bytes(path.read_bytes().replace(b"base", b"edited"))
+        self.assertEqual(inspect.collect(self.home, "desktop")["rows"][0]["status"], "inválido")
+        self.assertTrue(inspect.duplicates(("word " * 20 + "\n\n") * 2))
+
+    def test_commands(self):
+        from contextlib import redirect_stdout
+        from lifecycle import inspection
+        import io
+        target = self.home / "reports" / "snapshot.json"
+
+        def run(*args):
+            with redirect_stdout(io.StringIO()) as buf:
+                status = ins.cli([*args, "--profile", "desktop", "--home", str(self.home)])
+            return status, buf.getvalue()
+
+        run("overview", "--json", "--output", str(target))
+        self.assertEqual(inspection.snapshot(target)["profile"], "desktop")
+        with self.assertRaises(FileExistsError):
+            run("dashboard", "--output", str(target))
+        self.assertEqual(run("audit")[0], 1)
+        self.assertIn("desktop", run("show", "--client", "codex")[1])
+        self.assertIn("common/base.md", run("explain")[1])
+        self.assertIn("Sem diferenças", run("compare", "--client", "pi", "--against", "desktop/codex")[1])
+        self.assertIn("<!doctype", run("dashboard")[1])

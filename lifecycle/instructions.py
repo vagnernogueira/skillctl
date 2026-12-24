@@ -44,7 +44,7 @@ def compose(original, body):
     return before + block + after
 
 
-def plan(home, profile, clients=None, mode="plan"):
+def sources(profile, clients=None):
     root = sc.BASE / "instructions"
     config = tomllib.loads(read(root / "manifest.toml"))
     sc.check(profile in sc.manifest()["profiles"] and sc.name_ok(profile), "Perfil inválido")
@@ -57,20 +57,27 @@ def plan(home, profile, clients=None, mode="plan"):
     sc.check(isinstance(common, list) and common and all(
         isinstance(n, str) and re.fullmatch("[a-z0-9-]+", n) for n in common),
         "Lista common inválida")
-    parts = [read(root / "common" / (name + ".md")) for name in common]
-    parts.append(read(root / "environments" / (profile + ".md")))
-    rows, changes = [], []
+    paths = [root / "common" / (name + ".md") for name in common]
+    paths.append(root / "environments" / (profile + ".md"))
     for client in selected:
         if clients and client not in clients:
             continue
+        extra = root / "harnesses" / (client + ".md")
+        sc.directory(extra.parent)
+        files = paths + ([extra] if sc.info(extra) else [])
+        parts = {p.relative_to(root).as_posix(): read(p).strip() for p in files}
+        sc.check(len(parts) == len(files), "Origem duplicada")
+        yield client, parts, "\n\n".join(p for p in parts.values() if p)
+
+
+def plan(home, profile, clients=None, mode="plan"):
+    rows, changes = [], []
+    for client, _, body in sources(profile, clients):
         target = home / TARGETS[client]
         sc.directory(target.parent)
         if client == "codex":
             override = target.with_name("AGENTS.override.md")
             sc.check(not sc.info(override) or not read(override).strip(), "AGENTS.override.md ativo")
-        extra = root / "harnesses" / (client + ".md")
-        sc.directory(extra.parent)
-        body = "\n\n".join(p.strip() for p in parts + ([read(extra)] if sc.info(extra) else []) if p.strip())
         old = read(target) if sc.info(target) else None
         try:
             new = compose(old or "", body)
@@ -123,15 +130,21 @@ def cli(argv):
     import argparse
     from pathlib import Path
     parser = argparse.ArgumentParser(prog="skillctl instructions", allow_abbrev=False)
-    parser.add_argument("mode", choices=["render", "diff", "status", "plan", "verify"])
+    from lifecycle import inspection
+    parser.add_argument("mode", choices=[*inspection.MODES, "render", "diff", "status", "plan", "verify"])
     parser.add_argument("--profile", required=True)
     parser.add_argument("--client", choices=TARGETS, action="append")
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--json", action="store_true")
+    inspection.options(parser)
     args = parser.parse_args(argv)
     home = args.home.absolute()
     sc.check(".." not in home.parts and home != home.parent, "HOME inválido")
     sc.validate_home(home)
+    if args.mode in inspection.MODES:
+        return inspection.run(args, home)
+    sc.check(not any((args.output, args.snapshot, args.against, args.pi_agent)),
+             "Opção exclusiva de inspeção")
     result, _ = plan(home, args.profile, args.client, args.mode)
     print(json.dumps(result, ensure_ascii=args.json, indent=None if args.json else 2))
     return int(args.mode == "verify" and not result["ok"])
