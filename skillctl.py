@@ -669,6 +669,13 @@ def run(args, home, state, apply):
                 file = Path(row["destino"]) / "SKILL.md"
                 row.update(resolvido=str(file.parent.resolve(strict=True)), leitura=os.access(file, os.R_OK))
                 failed |= not row["leitura"]
+    startup = None
+    if getattr(args, "instructions", False):
+        from lifecycle.instructions import plan as startup_plan, publish
+        startup, changes = startup_plan(home, args.profile)
+        result["instructions"] = startup
+        if args.command not in ("sync", "plan"):
+            failed |= bool(changes)
     if args.command in ("plan", "sync", "unlink"):
         # Inclui identidades do inventário mesmo quando os caminhos não mudam.
         operation = "unlink" if remove else "sync"
@@ -691,6 +698,8 @@ def run(args, home, state, apply):
                 if row["acao"] in ("criar", "migrar", "remover") or (remove and row["acao"] == "ausente"):
                     name = row["chave"].split("/")[1]
                     change(home, state, records, row, items.get(name, {}).get("original", False))
+            if startup:
+                publish(home, changes, result["plano"])
     if args.command in ("status", "verify"):
         result["ok"] = not failed
     if args.command in ("status", "verify") and not args.verbose:
@@ -705,6 +714,8 @@ def run(args, home, state, apply):
                       alertas=diag["alertas"], clientes=diag["clientes"],
                       proxima_acao="doctor" if blocked else "plan" if pending else "doctor" if failed else "nenhuma",
                       requer_revisao=blocked or bool(diag["alertas"]))
+    if startup:
+        result["instructions"] = startup
     return result, int(failed)
 
 
@@ -793,6 +804,9 @@ def main(argv=None):
 def dispatch(argv):
     if sys.flags.isolated and str(PROGRAM) not in sys.path:
         sys.path.insert(0, str(PROGRAM))
+    if argv and argv[0] == "instructions":
+        from lifecycle.instructions import cli
+        return cli(argv[1:])
     if argv and argv[0] in ("prepare", "apply"):
         if len(argv) < 2 or argv[1] not in (*MUTATIONS, "import", "upgrade", "normalize"):
             print(json.dumps({"erro": "Indique a operação a preparar ou aplicar"}))
@@ -817,7 +831,7 @@ def dispatch(argv):
         return code
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
         prog="skillctl [--catalog PASTA | --from-skill PASTA] [--use-local-reviews]",
-        epilog="Prévia: prepare OPERAÇÃO [argumentos]. Aplicar: apply OPERAÇÃO [argumentos] --expect-plan HASH")
+        epilog="Use instructions --help para instruções globais. Prévia: prepare OPERAÇÃO [argumentos]. Aplicar: apply OPERAÇÃO [argumentos] --expect-plan HASH")
     parser.add_argument("command", choices=[*"context requirements list plan doctor status verify clients test check".split(), *MUTATIONS, *CONTENT_COMMANDS],
                         help="Use COMANDO --help para os fluxos de conteúdo")
     parser.add_argument("name", nargs="?")
@@ -839,8 +853,13 @@ def dispatch(argv):
     edit = parser.add_mutually_exclusive_group()
     edit.add_argument("--pi-add")
     edit.add_argument("--pi-remove")
+    parser.add_argument("--instructions", action="store_true", help="Inclui instruções globais do perfil explícito")
     a = parser.parse_intermixed_args(argv)
     try:
+        if a.instructions:
+            check(a.command in ("sync", "plan", "status", "verify", "doctor") and not a.pi_agent
+                  and any(x.split("=")[0] == "--profile" for x in argv),
+                  "--instructions requer perfil explícito e operação global")
         check(a.command not in CONTENT_COMMANDS,
               "Coloque o comando de conteúdo antes das opções")
         check(a.command == "recover" or not info(BASE / ".skillctl-transaction"),
