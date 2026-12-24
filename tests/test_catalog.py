@@ -51,6 +51,24 @@ class Catalog(unittest.TestCase):
         plan = self.cli(root, "prepare", *args)
         return self.cli(root, "apply", *args, "--expect-plan", plan["plano"])
 
+    def test_requirements_by_operation(self):
+        self.apply(self.a, "new", "demo")
+        manifest = self.a / "skills.toml"
+        with manifest.open("a", encoding="utf8") as f:
+            f.write('usage = [{ when="Teste", guide="Leia a ajuda", '
+                    'commands=["fora-do-path-2412"], any_of=["git", "outro-2412"] }]\n')
+        before = snapshot(self.a)
+        all_items = self.cli(self.a, "requirements")
+        self.assertEqual(all_items, self.cli(self.a, "requirements", "demo"))
+        row = all_items["demo"]
+        self.assertFalse(row["incompativel"])
+        self.assertIsNone(row["caminhos"]["fora-do-path-2412"])
+        self.assertEqual(row["usage"][0]["ausentes"], ["fora-do-path-2412"])
+        self.assertFalse(self.cli(self.a, "list")["demo"]["incompativel"])
+        self.cli(self.a, "requirements", "ausente", code=1)
+        self.cli(self.a, "requirements", "--pi-agent", "*", code=1)
+        self.assertEqual(before, snapshot(self.a))
+
     def test_isolation(self):
         other = snapshot(self.b)
         self.cli(None, "list", code=1)
