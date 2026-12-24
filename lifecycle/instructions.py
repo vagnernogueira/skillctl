@@ -44,7 +44,8 @@ def compose(original, body):
     return before + block + after
 
 
-def sources(profile, clients=None):
+def sources(profile, clients=None, *, schedule=None):
+    from lifecycle import expiry
     root = sc.BASE / "instructions"
     config = tomllib.loads(read(root / "manifest.toml"))
     sc.check(profile in sc.manifest()["profiles"] and sc.name_ok(profile), "Perfil inválido")
@@ -57,6 +58,9 @@ def sources(profile, clients=None):
     sc.check(isinstance(common, list) and common and all(
         isinstance(n, str) and re.fullmatch("[a-z0-9-]+", n) for n in common),
         "Lista common inválida")
+    temporary = expiry.rules(config, profile, expiry.now())
+    if schedule is not None:
+        schedule.extend(temporary)
     paths = [root / "common" / (name + ".md") for name in common]
     paths.append(root / "environments" / (profile + ".md"))
     for client in selected:
@@ -67,12 +71,18 @@ def sources(profile, clients=None):
         files = paths + ([extra] if sc.info(extra) else [])
         parts = {p.relative_to(root).as_posix(): read(p).strip() for p in files}
         sc.check(len(parts) == len(files), "Origem duplicada")
+        sc.check(all(expiry.PREFIX not in p for p in parts.values()), "Marcador temporário reservado")
+        for rule in temporary:
+            if rule["active"] and client in rule["clients"]:
+                path = root / "temporary" / (rule["name"] + ".md")
+                parts[path.relative_to(root).as_posix()] = expiry.wrap(profile, rule, read(path).strip())
         yield client, parts, "\n\n".join(p for p in parts.values() if p)
 
 
 def plan(home, profile, clients=None, mode="plan"):
     rows, changes = [], []
-    for client, _, body in sources(profile, clients):
+    schedule = []
+    for client, _, body in sources(profile, clients, schedule=schedule):
         target = home / TARGETS[client]
         sc.directory(target.parent)
         if client == "codex":
@@ -94,6 +104,8 @@ def plan(home, profile, clients=None, mode="plan"):
         if old != new:
             changes.append((target, old, new))
     result = dict(perfil=profile, instrucoes=rows)
+    if schedule:
+        result["temporarias"] = schedule
     result["plano"] = digest(json.dumps(result, sort_keys=True))
     result["ok"] = not changes
     return result, changes
@@ -131,20 +143,25 @@ def cli(argv):
     from pathlib import Path
     parser = argparse.ArgumentParser(prog="skillctl instructions", allow_abbrev=False)
     from lifecycle import inspection
-    parser.add_argument("mode", choices=[*inspection.MODES, "render", "diff", "status", "plan", "verify"])
+    parser.add_argument("mode", choices=[*inspection.MODES, "expire", "render", "diff", "status", "plan", "verify"])
     parser.add_argument("--profile", required=True)
     parser.add_argument("--client", choices=TARGETS, action="append")
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--apply", action="store_true", help="Remover somente trechos vencidos com expire")
     inspection.options(parser)
     args = parser.parse_args(argv)
     home = args.home.absolute()
     sc.check(".." not in home.parts and home != home.parent, "HOME inválido")
     sc.validate_home(home)
+    sc.check(not args.apply or args.mode == "expire", "--apply requer expire")
     if args.mode in inspection.MODES:
         return inspection.run(args, home)
     sc.check(not any((args.output, args.snapshot, args.against, args.pi_agent)),
              "Opção exclusiva de inspeção")
+    if args.mode == "expire":
+        from lifecycle import expiry
+        return expiry.run(home, args)
     result, _ = plan(home, args.profile, args.client, args.mode)
     print(json.dumps(result, ensure_ascii=args.json, indent=None if args.json else 2))
     return int(args.mode == "verify" and not result["ok"])

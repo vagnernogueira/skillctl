@@ -1,0 +1,9 @@
+[Unit]
+Description=Remove expired skillctl instructions
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/skillctl instructions expire --profile vps-headless --apply --json
+NoNewPrivileges=true
+UMask=0077
+StandardOutput=null

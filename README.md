@@ -189,3 +189,51 @@ skillctl --catalog . instructions compare --profile desktop --client pi --snapsh
 - O painel mostra os arquivos padrão, com o bloco Pi e a persona original para perfis isolados.
   Não expande imports, adaptações dinâmicas do lançador, regras do projeto ou mensagens internas.
   Os tokens são estimados por caracteres. O painel retrata a coleta e não monitora mudanças.
+
+## Instruções temporárias (1.6+)
+
+Atualize todos os publicadores antes de migrar uma regra. Versões anteriores ignoram a nova
+seção. Crie instructions/temporary/manutencao.md e acrescente a instructions/manifest.toml
+
+```toml
+[[temporary]]
+name = "manutencao"
+expires = 2027-01-01T00:00:00-03:00
+profiles = ["desktop", "vps-headless"]
+clients = ["codex", "claude", "pi"]
+```
+
+Omita as listas para incluir todos os perfis ou clientes. Use um nome único e data e hora
+TOML com deslocamento UTC explícito. O prazo é exclusivo. A partir desse instante o trecho
+sai da composição. Cada operação usa o relógio do host. Revise instructions diff e publique
+com prepare sync e apply sync incluindo --instructions e --profile. Repita ao alterar prazos.
+O plano mostra temporarias e muda ao cruzar o prazo. O painel mostra a situação na coleta.
+
+### Retirada automática
+
+Em cada conta execute periodicamente `skillctl instructions expire --profile desktop --apply`.
+Sem --apply o comando apenas informa vencimentos. O prazo e o perfil ficam dentro do bloco
+verificado. O comando funciona sem checkout, preserva conteúdo externo e ignora edições
+pendentes no catálogo. Reutiliza a trava e o histórico de sync. Se um arquivo estiver alterado
+manualmente, a saída é 1 e os demais arquivos continuam sendo tratados. Revise o erro com
+expire e instructions audit. O histórico e a fonte versionada permanecem intactos.
+
+Para a instalação padrão use os scripts do diretório scheduling deste repositório.
+No Windows execute `./scheduling/expire.ps1 -ProfileName desktop` em PowerShell com pythonw
+no PATH. Confira com `Get-ScheduledTaskInfo -TaskName Skillctl-ExpireInstructions`.
+No Linux ajuste o perfil na unidade se necessário e instale na conta dos agentes
+
+```sh
+mkdir -p ~/.config/systemd/user
+cp -n scheduling/skillctl-expire.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now skillctl-expire.timer
+systemctl --user start skillctl-expire.service
+systemctl --user list-timers skillctl-expire.timer
+```
+
+A varredura ocorre a cada cinco minutos enquanto o agendador da conta estiver ativo.
+No Windows também ocorre no login. No Linux o timer persistente recupera disparos perdidos.
+Confira o relógio do host e reabra sessões que conservam instruções antigas.
+Para desativar, remova a tarefa com Unregister-ScheduledTask ou execute
+`systemctl --user disable --now skillctl-expire.timer`. Volte a sincronizar manualmente.

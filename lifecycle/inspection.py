@@ -81,11 +81,12 @@ def describe(profile, client, parts, body, home=None, persona=None):
 
 def collect(home, profile, clients=None):
     rows = []
-    for client, parts, body in sources(profile, clients):
+    schedule = []
+    for client, parts, body in sources(profile, clients, schedule=schedule):
         rows.append(describe(profile, client, parts, body, home))
         if client == "pi":
             rows.extend(describe(profile, client, parts, body, home, p) for p in profiles(home))
-    return dict(schema=1, profile=profile, rows=rows,
+    return dict(schema=1, profile=profile, rows=rows, temporary=schedule,
                 collected=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
 

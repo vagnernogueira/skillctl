@@ -124,6 +124,15 @@ function paint(){
   select(f,'Ambiente',[['','Todos'],...docs.map(d=>[d.profile,d.profile])],filter,v=>filter=v);
   select(f,'Cliente',[['','Todos'],...uniq(base.map(r=>r.client)).map(c=>[c,clients[c]])],clientFilter,v=>clientFilter=v);
   const match=r=>(!filter||r.profile===filter)&&(!clientFilter||r.client===clientFilter);
+  for(const doc of docs){
+   if(filter&&filter!==doc.profile)continue;
+   for(const rule of Array.isArray(doc.temporary)?doc.temporary:[]){
+    if(!rule||!Array.isArray(rule.clients)||!doc.rows.some(r=>match(r)&&rule.clients.includes(r.client)))continue;
+    let line=el(box,'p');
+    el(line,'span',rule.active?'Ativa na coleta':'Vencida na coleta','tag'+(rule.active?'':' warn'));
+    el(line,'span','  '+doc.profile+' · '+rule.name+' · término em '+new Date(rule.expires).toLocaleString('pt-BR',{timeZone:'America/Belem'})+' (Belém)');
+   }
+  }
   table(box,base.filter(match));
   if(pi.some(match)){let panel=el(view,'section');el(panel,'h2','Personas Pi');table(panel,pi.filter(match))}
   return
