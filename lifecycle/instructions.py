@@ -141,7 +141,11 @@ def publish(home, changes, token):
 def cli(argv):
     import argparse
     from pathlib import Path
-    parser = argparse.ArgumentParser(prog="skillctl instructions", allow_abbrev=False)
+    if argv[:1] == ["inventory"]:
+        from lifecycle import instruction_inventory
+        return instruction_inventory.cli(argv[1:])
+    parser = argparse.ArgumentParser(prog="skillctl instructions", allow_abbrev=False,
+                                     epilog="Use inventory --help para o diagnóstico sem conteúdo privado.")
     from lifecycle import inspection
     parser.add_argument("mode", choices=[*inspection.MODES, "expire", "render", "diff", "status", "plan", "verify"])
     parser.add_argument("--profile", required=True)

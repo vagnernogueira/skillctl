@@ -774,15 +774,26 @@ def from_skill(path):
     return root
 
 
+class InventoryParser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse normally repeats arbitrary arguments, including private paths.
+        raise ValueError("Argumentos inválidos. Use instructions inventory --help.")
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    inventory_mode = ("instructions", "inventory") in zip(argv, argv[1:])
+    parser_type = InventoryParser if inventory_mode else argparse.ArgumentParser
+    parser = parser_type(add_help=False, allow_abbrev=False)
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--catalog", metavar="PASTA")
     source.add_argument("--from-skill", metavar="PASTA")
     parser.add_argument("--use-local-reviews", action="store_true")
-    options, tail = parser.parse_known_args(argv)
     try:
+        options, tail = parser.parse_known_args(argv)
+        if inventory_mode:
+            check(tail[:2] == ["instructions", "inventory"] and not options.from_skill
+                  and not options.use_local_reviews, "Use --catalog")
         check(options.catalog != "" and options.from_skill != "", "Informe a pasta do catálogo")
         selectors = [i for i, x in enumerate(argv) if x.split("=")[0] in ("--catalog", "--from-skill")]
         check(len(selectors) <= 1 and argv[len(argv)-len(tail):] == tail,
@@ -797,7 +808,8 @@ def main(argv=None):
                     return dispatch(tail)
             return dispatch(tail)
     except (OSError, ValueError, RuntimeError) as error:
-        print(json.dumps({"erro": str(error)}))
+        message = "Inventário indisponível. Confira catálogo, perfil e HOME." if inventory_mode else str(error)
+        print(json.dumps({"erro": message}))
         return 1
 
 

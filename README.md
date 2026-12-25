@@ -42,6 +42,10 @@ skillctl --catalog ../meu-catalogo plan --profile desktop
 
 Confira checkout, HOME e perfil em `context`. Procure a descrição e `incompativel` em `list`. Em um HOME vazio com as duas raízes padrão, `plan` prevê `criar` para `agents/primeira` e `claude/primeira` se a skill for compatível. A consulta deixa catálogo e HOME intactos.
 
+Se o catálogo inclui instruções, use `skillctl --catalog . instructions inventory --profile desktop`
+na raiz dele para consultar o bloco instalado e os sinais locais de memória sem expor textos.
+Veja [cobertura e limites do inventário](_docs/architecture/instrucoes.md#inventário-local-de-instruções-e-memória).
+
 ### Alteração opcional no catálogo e no HOME
 
 Se ainda não há catálogo, use o roteiro a seguir. `apply init` e `apply new` gravam arquivos. `apply sync` publica os links. Use um hash novo por operação e pare se a prévia mostrar um destino inesperado.
