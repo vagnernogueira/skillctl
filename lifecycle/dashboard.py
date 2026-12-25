@@ -138,7 +138,7 @@ function paint(){
   return
  }
  if(tab===4){
-  el(bar,'h2','Auditoria');el(box,'p','Verifica integridade do bloco, arquivos ausentes, substituições do Codex e parágrafos repetidos com 60 caracteres ou mais. Texto externo é informativo.');
+  el(bar,'h2','Auditoria');el(box,'p','Verifica integridade do bloco, arquivos ausentes, substituições do Codex e parágrafos repetidos com 60 caracteres ou mais. No Codex, coletas da versão 1.7 em diante também verificam repetições em developer_instructions.');
   rows.filter(r=>r.issues.length||r.external).forEach(r=>{
    let d=el(box,'details');el(d,'summary',label(r)+' · '+(r.issues.join(', ')||'Texto externo'));
    el(d,'pre',r.override||r.external||r.installed||'Ausente');el(d,'button','Ver origens').onclick=()=>jump(r,2)
