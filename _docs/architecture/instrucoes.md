@@ -64,6 +64,11 @@ skillctl --catalog . instructions compare --profile desktop --client pi --snapsh
   compare usa as fontes locais desse perfil e compara só a previsão.
 - audit sai com código 1 em caso de divergência, substituição do Codex ou parágrafos repetidos
   de pelo menos 60 caracteres. Texto externo isolado é informativo. Revise os achados manualmente.
+- Desde a versão 1.7, a coleta compara os parágrafos do arquivo ativo do Codex, incluindo
+  uma eventual substituição, com a chave de topo `developer_instructions` em `~/.codex/config.toml`.
+  A comparação ignora caixa e variações de espaço. O alerta identifica cada repetição por um
+  hash curto. A coleta omite os valores da configuração e sinaliza falhas de leitura ou formato.
+  O plano e a sincronização continuam restritos aos arquivos de instruções e links.
 - O painel mostra os arquivos padrão, com o bloco Pi e a persona original para perfis isolados.
   Não expande imports, adaptações dinâmicas do lançador, regras do projeto ou mensagens internas.
   Os tokens são estimados por caracteres. O painel retrata a coleta e não monitora mudanças.

@@ -80,6 +80,48 @@ class Startup(unittest.TestCase):
         self.assertEqual(inspect.collect(self.home, "desktop")["rows"][0]["status"], "inválido")
         self.assertTrue(inspect.duplicates(("word " * 20 + "\n\n") * 2))
 
+    def test_codex_developer_instructions(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+
+        rule = "Use the destination account to resolve paths for each remote command."
+        (self.root / "instructions/common/base.md").write_text(rule)
+        path = self.home / ins.TARGETS["codex"]
+        path.parent.mkdir(parents=True)
+        path.write_bytes(ins.compose("", rule + "\n\ndesktop").encode())
+        config = path.with_name("config.toml")
+
+        def audit():
+            with redirect_stdout(io.StringIO()) as buf:
+                status = ins.cli(["audit", "--profile", "desktop", "--home", str(self.home),
+                                  "--client", "codex", "--json"])
+            self.assertNotIn("private-value", buf.getvalue())
+            return status, json.loads(buf.getvalue())["rows"][0]["issues"]
+
+        self.assertEqual(audit(), (0, []))
+        config.write_text('developer_instructions = """private-value\n\n'
+                          + rule.upper().replace(" ", "  ") + '\n"""\n')
+        before = config.read_bytes()
+        status, issues = audit()
+        self.assertEqual(status, 1)
+        self.assertEqual(len(issues), 1)
+        self.assertIn("developer_instructions", issues[0])
+        self.assertEqual(config.read_bytes(), before)
+        self.assertTrue(ins.plan(self.home, "desktop", ["codex"])[0]["ok"])
+
+        override = path.with_name("AGENTS.override.md")
+        override.write_text("other")
+        self.assertEqual(audit(), (1, ["AGENTS.override.md ativo"]))
+        override.unlink()
+        config.write_text('developer_instructions = "desktop"\n[other]\nvalue = "' + rule + '"')
+        self.assertEqual(audit(), (0, []))
+        for invalid in ('developer_instructions = ["private-value"]', 'broken = "private-value'):
+            config.write_text(invalid)
+            status, issues = audit()
+            self.assertEqual(status, 1)
+            self.assertIn("config.toml", issues[0])
+
     def test_commands(self):
         from contextlib import redirect_stdout
         from lifecycle import inspection

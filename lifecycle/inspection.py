@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import tomllib
 
 import skillctl as sc
 from lifecycle.instructions import TARGETS, START, END, compose, digest, read, sources
@@ -24,15 +25,37 @@ def normalize(text):
     return text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def duplicates(text):
-    seen = set()
-    repeated = []
+def paragraphs(text):
     for paragraph in re.split(r"\n\s*\n", text):
         key = " ".join(paragraph.split()).casefold()
-        if len(key) >= 60 and key in seen:
-            repeated.append(digest(key)[:10])
+        if len(key) >= 60:
+            yield key
+
+
+def duplicates(text):
+    seen = set()
+    repeated = set()
+    for key in paragraphs(text):
+        if key in seen:
+            repeated.add(digest(key)[:10])
         seen.add(key)
-    return sorted(set(repeated))
+    return sorted(repeated)
+
+
+def codex_issues(config, active):
+    """Compare locally. Never expose config values or parser errors in snapshots."""
+    try:
+        if not sc.info(config):
+            return []
+        data = tomllib.loads(read(config).removeprefix("\ufeff"))
+        developer = data.get("developer_instructions", "")
+    except (OSError, ValueError):
+        return ["Não foi possível verificar config.toml do Codex"]
+    if not isinstance(developer, str):
+        return ["developer_instructions inválido em config.toml"]
+    shared = set(paragraphs(active)).intersection(paragraphs(developer))
+    return sorted("Parágrafo repetido em developer_instructions " + digest(key)[:10]
+                  for key in shared)
 
 
 def describe(profile, client, parts, body, home=None, persona=None):
@@ -60,6 +83,8 @@ def describe(profile, client, parts, body, home=None, persona=None):
         block, end, after = rest.partition(END)
         external = normalize(before + after) if marker and end else normalize(raw)
         installed = normalize(before + block.partition("\n")[2] + after) if marker and end and status != "inválido" else normalize(raw)
+        if client == "codex":
+            issues.extend(codex_issues(target.with_name("config.toml"), override or installed))
         if persona:
             path = f"agents/{persona.name}/APPEND_SYSTEM.md"
             extra = read(home / path) if sc.info(home / path) else ""
